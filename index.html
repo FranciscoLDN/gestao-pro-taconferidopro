@@ -188,6 +188,59 @@ a{color:inherit;text-decoration:none}
 .rank-line .track i{display:block;height:100%;background:var(--navy2);border-radius:99px}
 .rank-line .track i.g{background:var(--green)}
 
+.rel-export{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.rel-export-main{flex:1;min-width:min(320px,100%)}
+.rel-export-main>b{font-size:16.5px;display:block}
+.rel-export-main>small{color:var(--muted);font-size:13.5px;line-height:1.5;display:block;margin-top:4px}
+.rel-export-btns{display:flex;flex-direction:column;gap:9px;flex:0 1 250px;min-width:min(250px,100%)}
+.rel-export-btns .btn{justify-content:center;padding:13px 18px}
+.rel-export-btns small{color:var(--muted);font-size:12.5px;line-height:1.5}
+.rel-dates{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+.rel-dates label{font-size:13px;font-weight:650;color:var(--muted);display:flex;align-items:center;gap:8px}
+.rel-dates input{padding:10px 11px;border:1px solid var(--line);border-radius:10px;font-size:14.5px;background:#fbfdff;color:var(--ink)}
+.rel-line{display:flex;align-items:center;gap:11px;flex-wrap:wrap;padding:10px 2px;border-bottom:1px solid var(--line);min-width:0}
+.rel-line:last-child{border-bottom:none}
+.rel-date{color:var(--muted);font-size:13px;flex:0 0 42px}
+.rel-main{flex:1;min-width:min(190px,100%)}
+.rel-main b{display:block;font-size:14.5px;overflow-wrap:anywhere}
+.rel-main small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.rel-val{white-space:nowrap;font-size:15px}
+.rel-actions{display:flex;gap:7px;flex-wrap:wrap}
+@media(max-width:700px){.rel-export-main,.rel-export-btns{flex:1 1 100%}}
+
+/* impressão limpa do relatório (PDF) */
+#printArea{display:none}
+.pr-head{display:flex;align-items:center;gap:11px;border-bottom:3px solid #22c55e;padding-bottom:13px;margin-bottom:16px}
+.pr-check{width:40px;height:40px;flex:0 0 40px;background:#22c55e;border-radius:11px;display:grid;place-items:center;color:#fff;font-size:23px;font-weight:800}
+.pr-head b{font-size:17px;display:block;color:#0b1f3a}
+.pr-head small{color:#64748b;font-size:12px;display:block}
+.pr-head-r{margin-left:auto;text-align:right}
+.pr-kpis{width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 0 8px}
+.pr-kpis td{border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;width:25%;vertical-align:top}
+.pr-kpis small{color:#64748b;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;display:block}
+.pr-kpis b{font-size:18px;display:block;margin:4px 0 2px;color:#16233a}
+.pr-in{color:#15803d!important}.pr-out{color:#dc2626!important}
+#printArea h2{font-size:15.5px;color:#0b1f3a;margin:20px 0 8px}
+#printArea h2 small{color:#64748b;font-weight:600;font-size:12.5px}
+.pr-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.pr-table th{text-align:left;color:#64748b;font-size:11px;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid #e2e8f0;padding:6px 8px 6px 0}
+.pr-table td{border-bottom:1px solid #eef2f7;padding:6px 8px 6px 0;vertical-align:top;color:#16233a}
+.pr-table th:last-child,.pr-table td:last-child{padding-right:0}
+#printArea{width:100%}
+.pr-r{text-align:right!important;white-space:nowrap}
+.pr-note{font-size:12.5px;color:#475569;margin-bottom:6px}
+.pr-foot{margin-top:24px;border-top:1px solid #e2e8f0;padding-top:10px;color:#64748b;font-size:11.5px}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff}
+  body.printing-report .app,body.printing-report .bottomnav,
+  body.printing-report .fab,body.printing-report .toast,
+  body.printing-report .overlay{display:none!important}
+  body.printing-report #printArea{display:block}
+  .pr-table tr{break-inside:avoid}
+  #printArea h2{break-after:avoid}
+}
+
 /* ---------- equipe ---------- */
 .person{display:flex;align-items:center;gap:13px}
 .avatar{width:44px;height:44px;flex:0 0 44px;border-radius:50%;background:var(--navy2);color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px}
@@ -304,6 +357,7 @@ a{color:inherit;text-decoration:none}
   </div>
 </div>
 <input type="file" id="ofxFile" accept=".ofx,application/x-ofx" hidden aria-label="Arquivo de extrato OFX">
+<div id="printArea" aria-hidden="true"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -388,6 +442,8 @@ let view = "inicio";
 let contaFilter = "abertas";
 let contaWhoFilter = null;   // vindo dos relatórios (quem deve / melhores clientes)
 let contaCatFilter = null;   // vindo dos relatórios (para onde foi o dinheiro)
+let relPeriodo = "mes";      // relatório: mes | passado | 30dias | personalizado
+let relIni = null, relFim = null;  // datas do período personalizado
 let ofxPreview = null;   // prévia da importação OFX (não salva até confirmar)
 let ofxError = "";
 let showLancamento=false, showBancos=false, showBancoForm=false, showConferidos=false;
@@ -1007,6 +1063,10 @@ function renderConciliacao(){
         </select>
         <small style="color:var(--muted);flex:1;min-width:200px;line-height:1.5">Arquivo do banco lido aqui no aparelho, sem sair dele.</small>
       </div>
+      ${can("relatorios")?`<div class="ofx-row-actions">
+        <button class="btn ghost" id="btnConcRelatorio">▥ Tirar relatório (PDF / Excel)</button>
+        <small style="color:var(--muted);flex:1;min-width:200px;line-height:1.5">Depois de conferir, tire o relatório do período com os itens conferidos.</small>
+      </div>`:""}
     </div>
     ${ofxError?`<div class="ofx-error" id="ofxErrorBox" role="alert">
       <b>Não consegui ler esse arquivo.</b> ${esc(ofxError)}<br>
@@ -1045,6 +1105,7 @@ function renderConciliacao(){
 
   const root=$("#view-conciliacao");
   $("#btnOfx").onclick=()=>$("#ofxFile").click();
+  if($("#btnConcRelatorio")) $("#btnConcRelatorio").onclick=()=>go("relatorios");
   $("#ofxBanco").onchange=e=>{ ofxBancoId=e.target.value; };
   $("#btnLancamento").onclick=()=>{
     showLancamento=!showLancamento;
@@ -1244,8 +1305,45 @@ ${ligados} item(ns) do extrato estão ligados a ele: os itens ficam, só perdem 
 }
 
 
-function renderRelatorios(){
-  const entrou=paidThisMonth("in"), saiu=paidThisMonth("out");
+/* ================= relatórios do período + exportação =================
+   Entrou/saiu/sobrou, para onde foi, melhores clientes, contas e itens
+   conferidos são do período escolhido. "Quem está devendo" é foto de hoje
+   (contas a receber ainda abertas), rotulado assim para não enganar.
+   Item conferido entra pela DATA DO EXTRATO (não há data da conferência
+   guardada); a tela, o PDF e o CSV dizem isso. */
+const fmtFull = s => fmtD(s)+"/"+s.slice(0,4);
+function relPeriod(){
+  const t=today(), y=t.getFullYear(), m=t.getMonth();
+  const mk=(yy,mm,dd)=>yy+"-"+String(mm+1).padStart(2,"0")+"-"+String(dd).padStart(2,"0");
+  const mesIni=(yy,mm)=>mk(yy,mm,1);
+  const mesFim=(yy,mm)=>mk(yy,mm,new Date(yy,mm+1,0).getDate());
+  const nomeMes=(yy,mm)=>new Date(yy,mm,1)
+    .toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  let ini,fim,label;
+  if(relPeriodo==="passado"){
+    const d=new Date(y,m-1,1);
+    ini=mesIni(d.getFullYear(),d.getMonth());
+    fim=mesFim(d.getFullYear(),d.getMonth());
+    label=nomeMes(d.getFullYear(),d.getMonth());
+  }else if(relPeriodo==="30dias"){
+    ini=addDays(-29); fim=addDays(0);
+    label="últimos 30 dias ("+fmtFull(ini)+" a "+fmtFull(fim)+")";
+  }else if(relPeriodo==="personalizado"){
+    ini=relIni||mesIni(y,m); fim=relFim||addDays(0);
+    if(ini>fim){ const tmp=ini; ini=fim; fim=tmp; }
+    label=fmtFull(ini)+" a "+fmtFull(fim);
+  }else{
+    ini=mesIni(y,m); fim=mesFim(y,m); label=nomeMes(y,m);
+  }
+  return {ini,fim,label};
+}
+function relData(){
+  const p=relPeriod();
+  const inP=s=>!!s&&s>=p.ini&&s<=p.fim;
+  const baixadas=db.contas.filter(c=>inP(c.paid))
+    .sort((a,b)=>a.paid.localeCompare(b.paid)||a.who.localeCompare(b.who));
+  const entrou=baixadas.filter(c=>c.tipo==="in").reduce((a,c)=>a+c.value,0);
+  const saiu=baixadas.filter(c=>c.tipo==="out").reduce((a,c)=>a+c.value,0);
   const devedores={};
   db.contas.filter(c=>!c.paid&&c.tipo==="in").forEach(c=>{
     devedores[c.who]=devedores[c.who]||{total:0,late:0};
@@ -1253,52 +1351,283 @@ function renderRelatorios(){
   });
   const devList=Object.entries(devedores).sort((a,b)=>b[1].total-a[1].total);
   const clientes={};
-  db.contas.filter(c=>c.tipo==="in").forEach(c=>clientes[c.who]=(clientes[c.who]||0)+c.value);
+  baixadas.filter(c=>c.tipo==="in")
+    .forEach(c=>clientes[c.who]=(clientes[c.who]||0)+c.value);
   const topClientes=Object.entries(clientes).sort((a,b)=>b[1]-a[1]).slice(0,4);
   const cats={};
-  db.contas.filter(c=>c.paid&&c.tipo==="out"&&monthKey(c.paid)===thisMonth)
+  baixadas.filter(c=>c.tipo==="out")
     .forEach(c=>cats[c.cat]=(cats[c.cat]||0)+c.value);
   const catList=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  const contasPeriodo=db.contas.filter(c=>inP(c.due)||inP(c.paid))
+    .sort((a,b)=>{
+      const ka=inP(a.paid)?a.paid:a.due, kb=inP(b.paid)?b.paid:b.due;
+      return ka.localeCompare(kb)||a.who.localeCompare(b.who);
+    });
+  const conferidos=db.extrato.filter(e=>e.conferido&&inP(e.date))
+    .sort((a,b)=>a.date.localeCompare(b.date)||a.desc.localeCompare(b.desc));
+  const pendentesPeriodo=db.extrato.filter(e=>!e.conferido&&inP(e.date)).length;
+  const confIn=conferidos.filter(e=>e.value>=0).reduce((a,e)=>a+e.value,0);
+  const confOut=conferidos.filter(e=>e.value<0).reduce((a,e)=>a-e.value,0);
+  const openIn=db.contas.filter(c=>!c.paid&&c.tipo==="in").reduce((a,c)=>a+c.value,0);
+  const openOut=db.contas.filter(c=>!c.paid&&c.tipo==="out").reduce((a,c)=>a+c.value,0);
+  return {p,baixadas,entrou,saiu,sobrou:entrou-saiu,devList,topClientes,catList,
+    contasPeriodo,conferidos,pendentesPeriodo,confIn,confOut,openIn,openOut,
+    lateCount:db.contas.filter(isLate).length};
+}
+const relSituacao=c=>c.paid?("Baixada "+fmtFull(c.paid))
+  :isLate(c)?"Atrasada":isToday(c)?"Vence hoje":"Aberta";
+
+/* CSV com ; e decimal com vírgula: abre direto no Excel em português.
+   Valor vai como número (sem "R$") para o Excel conseguir somar. */
+function exportRelCsv(){
+  const d=relData(), p=d.p;
+  const num=v=>(Math.round(v*100)/100).toFixed(2).replace(".",",");
+  const cell=v=>{
+    let s=String(v??"");
+    if(/^[=+\-@\t\r]/.test(s)) s="'"+s;   // texto não vira fórmula no Excel
+    return /[";\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  };
+  const rows=[];
+  const push=(...cols)=>rows.push(cols.map(cell).join(";"));
+  const blank=()=>rows.push("");
+  push("Gestão Pro — Tá ConferidoPro");
+  push("Relatório do período");
+  push("Empresa",db.company);
+  push("Período",p.label+" ("+fmtFull(p.ini)+" a "+fmtFull(p.fim)+")");
+  push("Gerado em",new Date().toLocaleString("pt-BR"));
+  push("Demonstração com dados de exemplo, salvos neste aparelho.");
+  blank();
+  push("RESUMO DO PERÍODO"); push("","Valor (R$)");
+  push("Entrou (recebido e baixado)",num(d.entrou));
+  push("Saiu (pago e baixado)",num(d.saiu));
+  push("Sobrou (entrou menos saiu)",num(d.sobrou));
+  push("A receber em aberto hoje",num(d.openIn));
+  push("A pagar em aberto hoje",num(d.openOut));
+  push("Contas atrasadas hoje",d.lateCount);
+  blank();
+  push("QUEM ESTÁ DEVENDO (em aberto hoje)");
+  push("Cliente","Total devendo (R$)","Parte atrasada (R$)");
+  if(d.devList.length) d.devList.forEach(([n,v])=>push(n,num(v.total),num(v.late)));
+  else push("Ninguém devendo");
+  blank();
+  push("MELHORES CLIENTES (recebido no período)");
+  push("Cliente","Recebido (R$)");
+  if(d.topClientes.length) d.topClientes.forEach(([n,v])=>push(n,num(v)));
+  else push("Nada recebido no período");
+  blank();
+  push("PARA ONDE FOI O DINHEIRO (pago no período, por categoria)");
+  push("Categoria","Valor (R$)");
+  if(d.catList.length) d.catList.forEach(([n,v])=>push(n,num(v)));
+  else push("Nenhuma despesa baixada no período");
+  blank();
+  push("CONTAS DO PERÍODO (vencimento ou baixa no período)");
+  push("Vencimento","Baixa","Tipo","Cliente / fornecedor","Descrição",
+       "Categoria","Responsável","Valor (R$)","Situação");
+  if(d.contasPeriodo.length) d.contasPeriodo.forEach(c=>{
+    const owner=USERS.find(u=>u.id===c.owner);
+    push(fmtFull(c.due),c.paid?fmtFull(c.paid):"",
+      c.tipo==="in"?"A receber":"A pagar",c.who,c.desc,c.cat,
+      owner?owner.name:"",num(c.tipo==="in"?c.value:-c.value),relSituacao(c));
+  }); else push("Nenhuma conta no período");
+  blank();
+  push("CONCILIAÇÃO CONFERIDA NO PERÍODO (pela data do extrato)");
+  push("Data no extrato","Descrição no extrato","Banco","Conta do sistema","Valor (R$)");
+  if(d.conferidos.length) d.conferidos.forEach(e=>{
+    const lc=e.contaId?db.contas.find(c=>c.id===e.contaId):null;
+    push(fmtFull(e.date),e.desc,bancoNomeDe(e),
+      lc?(lc.who+" — "+lc.desc):"Conferido avulso",num(e.value));
+  }); else push("Nenhum item conferido no período");
+  push("Total conferido — entradas (R$)",num(d.confIn));
+  push("Total conferido — saídas (R$)",num(d.confOut));
+  push("Itens do extrato ainda para conferir no período",d.pendentesPeriodo);
+  const blob=new Blob(["\ufeff"+rows.join("\r\n")+"\r\n"],
+    {type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="gestao-pro-relatorio-"+p.ini+"_a_"+p.fim+".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast("Excel (CSV) gerado: relatório de "+p.label+". ✓");
+}
+
+/* PDF = impressão limpa só do relatório (na janela, "Salvar como PDF"). */
+function buildPrint(){
+  const d=relData(), p=d.p;
+  const sinal=v=>(v>=0?"+":"−")+BRL(Math.abs(v));
+  const tabela=(heads,lines,vazio)=>`<table class="pr-table"><thead><tr>${
+    heads.map(h=>`<th class="${h[1]?"pr-r":""}">${h[0]}</th>`).join("")}</tr></thead>
+    <tbody>${lines.length?lines.join(""):`<tr><td colspan="${heads.length}">${vazio}</td></tr>`}</tbody></table>`;
+  $("#printArea").innerHTML=`
+    <div class="pr-head">
+      <div class="pr-check">✓</div>
+      <div><b>Gestão Pro</b><small>Tá ConferidoPro · Sistemas de Gestão</small></div>
+      <div class="pr-head-r"><b>Relatório do período</b>
+        <small>${esc(db.company)} · ${esc(p.label)} (${fmtFull(p.ini)} a ${fmtFull(p.fim)})</small>
+        <small>Gerado em ${new Date().toLocaleString("pt-BR")} · demonstração com dados de exemplo</small></div>
+    </div>
+    <table class="pr-kpis"><tr>
+      <td><small>Entrou no período</small><b class="pr-in">${BRL(d.entrou)}</b></td>
+      <td><small>Saiu no período</small><b class="pr-out">${BRL(d.saiu)}</b></td>
+      <td><small>Sobrou</small><b class="${d.sobrou>=0?"pr-in":"pr-out"}">${BRL(d.sobrou)}</b>
+        <small>${d.entrou?Math.round(d.sobrou/d.entrou*100):0}% do que entrou</small></td>
+      <td><small>Em aberto hoje</small><b>${BRL(d.openIn)} a receber</b>
+        <small>${BRL(d.openOut)} a pagar · ${d.lateCount} atrasada(s)</small></td>
+    </tr></table>
+    <h2>Quem está devendo <small>(em aberto hoje)</small></h2>
+    ${tabela([["Cliente"],["Total devendo",1],["Parte atrasada",1]],
+      d.devList.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="pr-r">${BRL(v.total)}</td>
+        <td class="pr-r">${v.late?BRL(v.late):"—"}</td></tr>`),"Ninguém devendo. ✓")}
+    <h2>Para onde foi o dinheiro <small>(pago no período, por categoria)</small></h2>
+    ${tabela([["Categoria"],["Valor",1]],
+      d.catList.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="pr-r">${BRL(v)}</td></tr>`),
+      "Nenhuma despesa baixada no período.")}
+    <h2>Melhores clientes <small>(recebido no período)</small></h2>
+    ${tabela([["Cliente"],["Recebido",1]],
+      d.topClientes.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="pr-r">${BRL(v)}</td></tr>`),
+      "Nada recebido no período.")}
+    <h2>Contas do período <small>(vencimento ou baixa no período)</small></h2>
+    ${tabela([["Vencimento"],["Cliente / fornecedor — descrição"],["Categoria"],["Situação"],["Valor",1]],
+      d.contasPeriodo.map(c=>`<tr><td>${fmtFull(c.due)}</td>
+        <td>${esc(c.who)} — ${esc(c.desc)}</td><td>${esc(c.cat)}</td>
+        <td>${relSituacao(c)}</td>
+        <td class="pr-r ${c.tipo==="in"?"pr-in":"pr-out"}">${sinal(c.tipo==="in"?c.value:-c.value)}</td></tr>`),
+      "Nenhuma conta no período.")}
+    <h2>Conciliação conferida no período <small>(pela data do extrato)</small></h2>
+    <p class="pr-note">${d.conferidos.length} item(ns) conferido(s) · entradas ${BRL(d.confIn)} ·
+      saídas ${BRL(d.confOut)} · ${d.pendentesPeriodo} ainda para conferir no período.</p>
+    ${tabela([["Data no extrato"],["Descrição no extrato"],["Banco"],["Conta do sistema"],["Valor",1]],
+      d.conferidos.map(e=>{
+        const lc=e.contaId?db.contas.find(c=>c.id===e.contaId):null;
+        return `<tr><td>${fmtFull(e.date)}</td><td>${esc(e.desc)}</td>
+          <td>${esc(bancoNomeDe(e))}</td>
+          <td>${lc?esc(lc.who)+" — "+esc(lc.desc):"Conferido avulso"}</td>
+          <td class="pr-r ${e.value>=0?"pr-in":"pr-out"}">${sinal(e.value)}</td></tr>`;
+      }),"Nenhum item conferido no período.")}
+    <p class="pr-foot">Gestão Pro — Tá ConferidoPro · Relatório gerado na demonstração,
+      com os dados salvos neste aparelho. Valores calculados das contas e do extrato.</p>`;
+}
+function printRel(){
+  buildPrint();
+  document.body.classList.add("printing-report");
+  window.print();
+}
+window.addEventListener("afterprint",()=>document.body.classList.remove("printing-report"));
+
+function renderRelatorios(){
+  const d=relData(), p=d.p;
   const rank=(list,cls="",btn="")=>{ const m=Math.max(...list.map(x=>x[1]),1);
     return `<div class="rank">${list.map(([n,v])=>`<div class="rank-line">
       <div class="top"><span>${esc(n)}</span><b>${BRL(v)}</b>${btn?btn(n):""}</div>
       <div class="track"><i class="${cls}" style="width:${v/m*100}%"></i></div></div>`).join("")}</div>`; };
   const verBtn=(filter,who="",cat="")=>
     `<button class="btn small ghost" data-ver-contas data-filter="${filter}" data-who="${esc(who)}" data-cat="${esc(cat)}">Ver contas</button>`;
+  const periodos=[["mes","Este mês"],["passado","Mês passado"],
+    ["30dias","Últimos 30 dias"],["personalizado","Personalizado"]];
+  const sinal=v=>(v>=0?"+":"−")+BRL(Math.abs(v));
   $("#view-relatorios").innerHTML=`
-    <div class="grid kpis3">
-      <div class="card kpi"><small>Entrou no mês</small><div class="val in">${BRL(entrou)}</div></div>
-      <div class="card kpi"><small>Saiu no mês</small><div class="val out">${BRL(saiu)}</div></div>
-      <div class="card kpi"><small>Sobrou</small><div class="val ${entrou-saiu>=0?"in":"out"}">${BRL(entrou-saiu)}</div>
-        <div class="hint">${entrou?Math.round((entrou-saiu)/entrou*100):0}% do que entrou</div></div>
+    <div class="card rel-export">
+      <div class="rel-export-main">
+        <b>Relatório do período</b>
+        <small>${esc(p.label)} · ${fmtFull(p.ini)} a ${fmtFull(p.fim)} — entrou, saiu, sobrou,
+          quem deve, para onde foi, contas e conciliação conferida.</small>
+        <div class="chips" style="margin:12px 0 0">${periodos.map(([id,label])=>
+          `<button class="chip ${relPeriodo===id?"active":""}" data-rel-periodo="${id}">${label}</button>`).join("")}
+        </div>
+        ${relPeriodo==="personalizado"?`<div class="rel-dates">
+          <label>De <input type="date" id="relIni" value="${p.ini}"></label>
+          <label>Até <input type="date" id="relFim" value="${p.fim}"></label>
+        </div>`:""}
+      </div>
+      <div class="rel-export-btns">
+        <button class="btn green" id="btnRelPdf">🖨 PDF (impressão)</button>
+        <button class="btn" id="btnRelCsv">Excel (CSV)</button>
+        <small>PDF abre a impressão limpa — escolha “Salvar como PDF”.
+          Excel (CSV) é planilha com ; que abre no Excel.</small>
+      </div>
+    </div>
+    <div class="grid kpis3" style="margin-top:14px">
+      <div class="card kpi"><small>Entrou no período</small><div class="val in">${BRL(d.entrou)}</div>
+        <div class="hint">recebido e baixado</div></div>
+      <div class="card kpi"><small>Saiu no período</small><div class="val out">${BRL(d.saiu)}</div>
+        <div class="hint">pago e baixado</div></div>
+      <div class="card kpi"><small>Sobrou</small><div class="val ${d.sobrou>=0?"in":"out"}">${BRL(d.sobrou)}</div>
+        <div class="hint">${d.entrou?Math.round(d.sobrou/d.entrou*100):0}% do que entrou</div></div>
     </div>
     <div class="grid two" style="margin-top:14px">
       <div class="card"><h2 class="section-title" style="margin-top:0">Quem está devendo</h2>
-        <p class="origin-note" style="margin:0 0 12px">Soma calculada das contas a receber abertas — não se edita aqui. Para corrigir, abra as contas da pessoa e edite/exclua o lançamento.</p>
-        ${devList.length?`<div class="rank">${devList.map(([n,d])=>`<div class="rank-line">
-          <div class="top"><span>${esc(n)} ${d.late?`<span class="tag late">${BRL(d.late)} atrasado</span>`:""}</span><b>${BRL(d.total)}</b>${verBtn("receber",n)}</div>
-          <div class="track"><i style="width:${d.total/Math.max(...devList.map(x=>x[1].total),1)*100}%;background:${d.late?"var(--red)":"var(--amber)"}"></i></div>
+        <p class="origin-note" style="margin:0 0 12px">Contas a receber ainda abertas hoje — soma calculada, não se edita aqui. Para corrigir, abra as contas da pessoa e edite/exclua o lançamento.</p>
+        ${d.devList.length?`<div class="rank">${d.devList.map(([n,v])=>`<div class="rank-line">
+          <div class="top"><span>${esc(n)} ${v.late?`<span class="tag late">${BRL(v.late)} atrasado</span>`:""}</span><b>${BRL(v.total)}</b>${verBtn("receber",n)}</div>
+          <div class="track"><i style="width:${v.total/Math.max(...d.devList.map(x=>x[1].total),1)*100}%;background:${v.late?"var(--red)":"var(--amber)"}"></i></div>
         </div>`).join("")}</div>`:`<p style="color:var(--muted)">Ninguém devendo. ✓</p>`}
       </div>
       <div class="card"><h2 class="section-title" style="margin-top:0">Melhores clientes</h2>
-        <p class="origin-note" style="margin:0 0 12px">Ranking calculado de todas as contas a receber do cliente. Para corrigir, abra as contas dele e edite/exclua o lançamento.</p>
-        ${rank(topClientes,"g",n=>verBtn("todas",n))}</div>
+        <p class="origin-note" style="margin:0 0 12px">Recebido e baixado no período, por cliente. Para corrigir, abra as contas dele e edite/exclua o lançamento.</p>
+        ${d.topClientes.length?rank(d.topClientes,"g",n=>verBtn("todas",n))
+          :`<p style="color:var(--muted)">Nada recebido no período.</p>`}</div>
       <div class="card"><h2 class="section-title" style="margin-top:0">Para onde foi o dinheiro</h2>
-        <p class="origin-note" style="margin:0 0 12px">Soma calculada das despesas baixadas no mês, por categoria. Para corrigir, abra as contas baixadas da categoria.</p>
-        ${catList.length?rank(catList,"",n=>verBtn("baixadas","",n)):`<p style="color:var(--muted)">Nenhuma despesa baixada no mês.</p>`}</div>
-      <div class="card"><h2 class="section-title" style="margin-top:0">Resumo do mês</h2>
-        <div class="flow-line"><span class="desc">A receber em aberto</span><span class="bal">${BRL(db.contas.filter(c=>!c.paid&&c.tipo==="in").reduce((a,c)=>a+c.value,0))}</span>${verBtn("receber")}</div>
-        <div class="flow-line"><span class="desc">A pagar em aberto</span><span class="bal">${BRL(db.contas.filter(c=>!c.paid&&c.tipo==="out").reduce((a,c)=>a+c.value,0))}</span>${verBtn("pagar")}</div>
-        <div class="flow-line"><span class="desc">Contas atrasadas</span><span class="bal" style="color:var(--red)">${db.contas.filter(isLate).length}</span>${verBtn("atrasadas")}</div>
-        <div class="flow-line"><span class="desc">Extrato conferido</span><span class="bal">${db.extrato.filter(e=>e.conferido).length}/${db.extrato.length}</span>
-          <button class="btn small ghost" id="btnRelConciliacao">Ver conciliação</button></div>
+        <p class="origin-note" style="margin:0 0 12px">Despesas baixadas no período, por categoria. Para corrigir, abra as contas baixadas da categoria.</p>
+        ${d.catList.length?rank(d.catList,"",n=>verBtn("baixadas","",n))
+          :`<p style="color:var(--muted)">Nenhuma despesa baixada no período.</p>`}</div>
+      <div class="card"><h2 class="section-title" style="margin-top:0">Resumo</h2>
+        <div class="flow-line"><span class="desc">A receber em aberto hoje</span><span class="bal">${BRL(d.openIn)}</span>${verBtn("receber")}</div>
+        <div class="flow-line"><span class="desc">A pagar em aberto hoje</span><span class="bal">${BRL(d.openOut)}</span>${verBtn("pagar")}</div>
+        <div class="flow-line"><span class="desc">Contas atrasadas hoje</span><span class="bal" style="color:var(--red)">${d.lateCount}</span>${verBtn("atrasadas")}</div>
+        <div class="flow-line"><span class="desc">Extrato conferido no período</span><span class="bal">${d.conferidos.length} item(ns)</span></div>
         <p class="origin-note">Resumo calculado das contas e do extrato — número errado se corrige no lançamento de origem, em Contas ou na Conciliação.</p>
       </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2 class="section-title" style="margin-top:0">Contas do período
+        <span class="tag neutral">${d.contasPeriodo.length}</span></h2>
+      <p class="origin-note" style="margin:0 0 8px">Contas com vencimento ou baixa no período. Editar/excluir aqui altera a conta de origem e o relatório recalcula.</p>
+      ${d.contasPeriodo.length?d.contasPeriodo.map(c=>`
+        <div class="rel-line">
+          <span class="rel-date">${fmtD(c.paid&&c.paid>=p.ini&&c.paid<=p.fim?c.paid:c.due)}</span>
+          <span class="rel-main"><b>${esc(c.who)}</b>
+            <small>${esc(c.desc)} · ${esc(c.cat)} · ${relSituacao(c)}</small></span>
+          <b class="rel-val" style="color:${c.tipo==="in"?"var(--green-d)":"var(--red)"}">${sinal(c.tipo==="in"?c.value:-c.value)}</b>
+          <span class="rel-actions">
+            <button class="btn small ghost" data-editar="${c.id}">✎ Editar</button>
+            <button class="btn small danger" data-excluir="${c.id}">Excluir</button>
+          </span>
+        </div>`).join("")
+        :`<p style="color:var(--muted)">Nenhuma conta com vencimento ou baixa no período.</p>`}
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2 class="section-title" style="margin-top:0">Conciliação conferida no período
+        <span class="tag ok">✓ ${d.conferidos.length}</span><span class="spacer"></span>
+        <button class="btn small ghost" id="btnRelConciliacao">Ver conciliação</button></h2>
+      <p class="origin-note" style="margin:0 0 8px">Itens do extrato já conferidos, pela data do extrato no período:
+        entradas <b>${BRL(d.confIn)}</b> · saídas <b>${BRL(d.confOut)}</b> ·
+        ${d.pendentesPeriodo} ainda para conferir no período.</p>
+      ${d.conferidos.length?d.conferidos.map(e=>{
+        const lc=e.contaId?db.contas.find(c=>c.id===e.contaId):null;
+        return `<div class="rel-line">
+          <span class="rel-date">${fmtD(e.date)}</span>
+          <span class="rel-main"><b>${esc(e.desc)}</b>
+            <small>${esc(bancoNomeDe(e))}${lc?` ↔ ${esc(lc.who)} — ${esc(lc.desc)}`:" · conferido avulso"}</small></span>
+          <b class="rel-val" style="color:${e.value>=0?"var(--green-d)":"var(--red)"}">${sinal(e.value)}</b>
+        </div>`;}).join("")
+        :`<p style="color:var(--muted)">Nenhum item conferido no período. Confira na Conciliação e ele aparece aqui.</p>`}
     </div>`;
-  $("#view-relatorios").querySelectorAll("[data-ver-contas]").forEach(b=>b.onclick=()=>
+  const root=$("#view-relatorios");
+  root.querySelectorAll("[data-rel-periodo]").forEach(b=>b.onclick=()=>{
+    relPeriodo=b.dataset.relPeriodo;
+    if(relPeriodo==="personalizado"&&!relIni){ relIni=p.ini; relFim=addDays(0); }
+    renderRelatorios();
+  });
+  const iniEl=$("#relIni"), fimEl=$("#relFim");
+  if(iniEl) iniEl.onchange=()=>{ relIni=iniEl.value||relIni; renderRelatorios(); };
+  if(fimEl) fimEl.onchange=()=>{ relFim=fimEl.value||relFim; renderRelatorios(); };
+  $("#btnRelPdf").onclick=printRel;
+  $("#btnRelCsv").onclick=exportRelCsv;
+  root.querySelectorAll("[data-ver-contas]").forEach(b=>b.onclick=()=>
     goContas(b.dataset.filter,b.dataset.who||null,b.dataset.cat||null));
   $("#btnRelConciliacao").onclick=()=>go("conciliacao");
+  bindRows(root);
 }
+
 
 function renderEquipe(){
   const permLabel={inicio:"Início",contas:"Contas",fluxo:"Fluxo de caixa",conciliacao:"Conciliação",relatorios:"Relatórios",equipe:"Equipe"};

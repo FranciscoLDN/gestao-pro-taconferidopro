@@ -37,11 +37,18 @@ Sistema de gestão financeira para **empresas médias**. Preço de lançamento: 
   `.ofx` do banco lido no próprio aparelho (não sai dele), prévia selecionável,
   duplicados marcados e desmarcados (FITID ou data+valor+descrição), entra no banco
   selecionado e já recebe sugestão de par.
-- **Relatórios** — entrou, saiu, sobrou (com % do que entrou), quem está devendo (com parte
-  atrasada), melhores clientes, para onde foi o dinheiro (por categoria) e resumo do mês.
-  São valores **calculados** das contas (não se editam no relatório): cada linha tem
-  **Ver contas**, que abre Contas já filtrado na pessoa/categoria para editar/excluir o
-  lançamento de origem.
+- **Relatórios** — relatório **do período** (Este mês, Mês passado, Últimos 30 dias ou
+  Personalizado de/até): entrou, saiu, sobrou (com % do que entrou), quem está devendo
+  (em aberto hoje, com parte atrasada), melhores clientes (recebido no período), para onde
+  foi o dinheiro (pago no período, por categoria), resumo, **Contas do período**
+  (vencimento ou baixa no período, com Editar/Excluir da conta de origem) e
+  **Conciliação conferida no período** (itens do extrato já conferidos, pela data do
+  extrato, com banco, conta ligada e totais). Exporta em **PDF (impressão)** — impressão
+  limpa só do relatório, para "Salvar como PDF" — e **Excel (CSV)** — planilha CSV com
+  `;` e decimal com vírgula, que abre no Excel com valores somáveis. Na Conciliação há o
+  botão **Tirar relatório (PDF / Excel)** para tirar logo depois de conferir. São valores
+  **calculados** das contas/extrato (não se editam no relatório): as linhas de resumo têm
+  **Ver contas**, que abre Contas já filtrado na pessoa/categoria.
 - **Equipe** — usuários e permissões simuladas (selo "exemplo simulado"), com "Ver como ele" /
   seletor **Entrar como** no topo para demonstrar cada visão. Não é cadastro nesta
   demonstração, então não há editar/excluir usuário aqui — a tela explica; na versão paga o
@@ -78,7 +85,8 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
    `index.html`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`, `README.md`.
 2. No GitHub Desktop: Commit to `main` → **Push origin**. A Vercel publica sozinha.
 3. Abrir o link no celular e conferir: Início, dar uma baixa, editar e excluir uma conta,
-   cobrar no WhatsApp, importar um extrato OFX e conciliar um lançamento.
+   cobrar no WhatsApp, importar um extrato OFX, conciliar um lançamento e tirar o
+   relatório do período em PDF (impressão) e Excel (CSV).
    Publicar não é validar — testar no aparelho.
 
 ## Limitações honestas deste modelo
@@ -92,3 +100,7 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
 - Sem nota fiscal, sem boleto/PIX integrado, sem cobrança automática da assinatura —
   entram depois, quando cliente pagante pedir.
 - WhatsApp do cliente precisa estar cadastrado na conta para a cobrança abrir direto na conversa.
+- Relatório: o PDF sai pela impressão do navegador ("Salvar como PDF"), não é arquivo
+  gerado pelo sistema; o Excel é CSV com `;` (botão nomeado "Excel (CSV)"). Item conferido
+  entra no período pela **data do extrato** (a demonstração não guarda a data em que a
+  pessoa tocou em Conferido) e "quem está devendo" é a foto de hoje, não do período.
