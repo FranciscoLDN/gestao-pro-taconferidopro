@@ -90,6 +90,15 @@ a{color:inherit;text-decoration:none}
 .row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .link-btn{font-size:13.5px;font-weight:650;color:var(--navy2);padding:8px 4px}
 .link-btn.danger{color:var(--red)}
+.btn.small.danger{background:var(--card);color:var(--red);border:1px solid #fecaca}
+.btn.small.danger:hover{background:var(--red-bg)}
+.origin-note{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:10px}
+.flow-line{flex-wrap:wrap}
+.flow-actions{display:flex;gap:7px;flex-wrap:wrap;width:100%;padding-left:86px}
+@media(max-width:560px){.flow-actions{padding-left:0}}
+.rank-line .top{flex-wrap:wrap;align-items:center}
+.filter-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#e0eaff;border:1px solid #bfdbfe;color:var(--navy2);border-radius:12px;padding:10px 13px;margin-bottom:12px;font-size:14px}
+.filter-banner span{flex:1;min-width:180px}
 .details{display:none;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);font-size:14px;color:var(--muted);line-height:1.75}
 .details.open{display:block}
 .details b{color:var(--ink);font-weight:650}
@@ -232,7 +241,7 @@ a{color:inherit;text-decoration:none}
 
 <div class="overlay" id="overlay">
   <div class="sheet" role="dialog" aria-modal="true">
-    <h2>Nova conta</h2>
+    <h2 id="formTitle">Nova conta</h2>
     <div class="seg">
       <button type="button" id="segIn">↓ A receber</button>
       <button type="button" id="segOut">↑ A pagar</button>
@@ -251,7 +260,7 @@ a{color:inherit;text-decoration:none}
       <div class="field" id="fieldPhone"><label>WhatsApp do cliente (com DDD)</label><input id="fPhone" inputmode="tel" placeholder="11 99999-0000"></div>
       <div class="actions">
         <button type="button" class="btn ghost" id="cancelForm">Cancelar</button>
-        <button type="submit" class="btn green">Salvar conta</button>
+        <button type="submit" class="btn green" id="submitFormBtn">Salvar conta</button>
       </div>
     </form>
   </div>
@@ -334,6 +343,8 @@ if(!Array.isArray(db.extrato)) db.extrato=[];
 let currentUser = USERS[0];
 let view = "inicio";
 let contaFilter = "abertas";
+let contaWhoFilter = null;   // vindo dos relatórios (quem deve / melhores clientes)
+let contaCatFilter = null;   // vindo dos relatórios (para onde foi o dinheiro)
 let ofxPreview = null;   // prévia da importação OFX (não salva até confirmar)
 let ofxError = "";
 const save = () => localStorage.setItem(KEY, JSON.stringify(db));
@@ -363,7 +374,10 @@ function renderNav(){
      </button>`).join("");
   $("#sideNav").innerHTML = html;
   $("#bottomNav").innerHTML = html;
-  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>go(b.dataset.view));
+  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{
+    if(b.dataset.view==="contas"){ contaWhoFilter=null; contaCatFilter=null; }
+    go(b.dataset.view);
+  });
   $("#sideCompany").textContent = db.company;
   $("#fab").style.display = can("contas") ? "grid" : "none";
 }
@@ -375,6 +389,11 @@ function go(v){
   $("#pageTitle").textContent=nav.label; $("#pageSub").textContent=nav.sub;
   renderNav(); render();
   window.scrollTo({top:0});
+}
+
+/* Leva dos relatórios/fluxo/conciliação para as contas de origem, já filtradas. */
+function goContas(filter,who=null,cat=null){
+  contaFilter=filter; contaWhoFilter=who; contaCatFilter=cat; go("contas");
 }
 
 /* ================= linhas de conta ================= */
@@ -404,6 +423,8 @@ function contaRow(c){
       ${!c.paid?`<button class="btn small green" data-baixa="${c.id}">✓ Dar baixa</button>`:
                  `<button class="btn small ghost" data-desfazer="${c.id}">Desfazer baixa</button>`}
       ${c.tipo==="in"&&!c.paid?`<a class="btn small wa" href="${waLink(c)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}
+      <button class="btn small ghost" data-editar="${c.id}">✎ Editar</button>
+      <button class="btn small danger" data-excluir="${c.id}">Excluir</button>
       <button class="link-btn" data-detalhes="${c.id}">Ver detalhes</button>
     </div>
     <div class="details" id="det-${c.id}">
@@ -411,7 +432,6 @@ function contaRow(c){
       <b>Categoria:</b> ${esc(c.cat)} · <b>Vencimento:</b> ${fmtD(c.due)}/${c.due.slice(0,4)}<br>
       <b>Responsável:</b> ${owner?esc(owner.name):"—"}${c.paid?`<br><b>Baixa em:</b> ${fmtD(c.paid)}/${c.paid.slice(0,4)}`:""}
       ${c.tipo==="in"&&!c.paid?`<br>A cobrança abre o WhatsApp com a mensagem pronta — você confere e envia, um cliente por vez.`:""}
-      <br><button class="link-btn danger" data-excluir="${c.id}">Excluir conta</button>
     </div>
   </div>`;
 }
@@ -421,16 +441,30 @@ function bindRows(root){
     toast(`Baixa feita: ${BRL(c.value)} — ${c.who}. ✓`);
   });
   root.querySelectorAll("[data-desfazer]").forEach(b=>b.onclick=()=>{
-    const c=db.contas.find(x=>x.id===b.dataset.desfazer); c.paid=null; save(); renderNav(); render();
-    toast("Baixa desfeita. A conta voltou para abertas.");
+    const c=db.contas.find(x=>x.id===b.dataset.desfazer);
+    const linked=db.extrato.find(e=>e.conferido&&e.contaId===c.id);
+    if(linked&&!confirm(`Desfazer a baixa de ${BRL(c.value)} — ${c.who}?\n\nEla está conferida com a linha do extrato "${linked.desc}". A conferência também será desfeita e a linha volta para "Para conferir" na Conciliação.`)) return;
+    c.paid=null;
+    if(linked){ linked.conferido=false; linked.contaId=null; }
+    save(); renderNav(); render();
+    toast(linked?"Baixa e conferência desfeitas. A conta voltou para abertas."
+                :"Baixa desfeita. A conta voltou para abertas.");
   });
+  root.querySelectorAll("[data-editar]").forEach(b=>b.onclick=()=>openEditForm(b.dataset.editar));
   root.querySelectorAll("[data-detalhes]").forEach(b=>b.onclick=()=>{
     $("#det-"+b.dataset.detalhes)?.classList.toggle("open");
   });
   root.querySelectorAll("[data-excluir]").forEach(b=>b.onclick=()=>{
     const c=db.contas.find(x=>x.id===b.dataset.excluir);
-    if(confirm(`Excluir a conta de ${BRL(c.value)} — ${c.who}?`)){
-      db.contas=db.contas.filter(x=>x.id!==c.id); save(); renderNav(); render(); toast("Conta excluída.");
+    if(!c) return;
+    const linked=db.extrato.find(e=>e.conferido&&e.contaId===c.id);
+    let msg=`Excluir a conta ${c.tipo==="in"?"a receber":"a pagar"} de ${BRL(c.value)} — ${c.who} (${c.desc})?\n\nEla sai das listas de Contas, do Fluxo e dos Relatórios. Não dá para desfazer.`;
+    if(c.paid) msg+=`\n\nAtenção: ela está BAIXADA em ${fmtD(c.paid)}/${c.paid.slice(0,4)}, então o "${c.tipo==="in"?"entrou":"saiu"} no mês" e o saldo também mudam.`;
+    if(linked) msg+=`\n\nEla está CONFERIDA com a linha do extrato "${linked.desc}". A linha do banco não é apagada: ela volta para "Para conferir" na Conciliação.`;
+    if(confirm(msg)){
+      if(linked){ linked.conferido=false; linked.contaId=null; }
+      db.contas=db.contas.filter(x=>x.id!==c.id); save(); renderNav(); render();
+      toast(linked?"Conta excluída. A linha do extrato voltou para conferir.":"Conta excluída.");
     }
   });
 }
@@ -464,8 +498,9 @@ function renderInicio(){
       <div class="rows">${sortContas(dueToday).map(contaRow).join("")}</div>`:""}
     ${!late.length&&!dueToday.length?`<div class="empty" style="margin-top:22px"><span class="big">✓</span>Nada atrasado nem vencendo hoje. Tá conferido!</div>`:""}
     <h2 class="section-title">Próximos vencimentos<span class="spacer"></span>
-      <button class="btn small ghost" onclick="go('contas')">Ver todas as contas</button></h2>
+      <button class="btn small ghost" id="btnVerTodas">Ver todas as contas</button></h2>
     <div class="rows">${sortContas(cs.filter(c=>!c.paid&&diffDays(c.due)>0)).slice(0,4).map(contaRow).join("")||`<div class="empty">Nenhuma conta futura.</div>`}</div>`;
+  $("#btnVerTodas").onclick=()=>goContas("abertas");
   bindRows($("#view-inicio"));
 }
 
@@ -484,6 +519,9 @@ function renderContas(){
   if(contaFilter==="pagar") list=cs.filter(c=>!c.paid&&c.tipo==="out");
   if(contaFilter==="atrasadas") list=cs.filter(isLate);
   if(contaFilter==="baixadas") list=cs.filter(c=>c.paid);
+  if(contaFilter==="todas") list=cs;
+  if(contaWhoFilter) list=list.filter(c=>c.who===contaWhoFilter);
+  if(contaCatFilter) list=list.filter(c=>c.cat===contaCatFilter);
   const total=list.reduce((a,c)=>a+(c.tipo==="in"?c.value:-c.value),0);
   $("#view-contas").innerHTML=`
     <div class="chips">${filters.map(([id,label,n])=>
@@ -491,10 +529,16 @@ function renderContas(){
       <span style="flex:1"></span>
       <button class="btn small" id="btnNova">+ Nova conta</button>
     </div>
+    ${(contaWhoFilter||contaCatFilter)?`<div class="filter-banner"><span>Mostrando só as contas ${contaWhoFilter?`de <b>${esc(contaWhoFilter)}</b>`:`da categoria <b>${esc(contaCatFilter)}</b>`} — é aqui que você edita ou exclui o lançamento de origem.</span>
+      <button class="btn small ghost" id="btnLimparFiltro">Ver todas</button></div>`:""}
     ${list.length?`<p style="color:var(--muted);font-size:14px;margin-bottom:12px">Saldo desta lista: <b style="color:${total>=0?"var(--green-d)":"var(--red)"}">${BRL(total)}</b></p>
     <div class="rows">${sortContas(list).map(contaRow).join("")}</div>`
     :`<div class="empty"><span class="big">✓</span>Nenhuma conta aqui.</div>`}`;
-  $("#view-contas").querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{contaFilter=b.dataset.filter;renderContas();});
+  $("#view-contas").querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{
+    contaFilter=b.dataset.filter; contaWhoFilter=null; contaCatFilter=null; renderContas();
+  });
+  const btnLimpar=$("#btnLimparFiltro");
+  if(btnLimpar) btnLimpar.onclick=()=>{ contaWhoFilter=null; contaCatFilter=null; renderContas(); };
   $("#btnNova").onclick=()=>openForm();
   bindRows($("#view-contas"));
 }
@@ -532,13 +576,22 @@ function renderFluxo(){
     </div></div>
     <h2 class="section-title">Dia a dia — próximos 30 dias</h2>
     <div class="card">
-      <div class="flow-line"><span class="d">Hoje</span><span class="desc">Saldo atual</span><span class="bal">${BRL(start)}</span></div>
+      <div class="flow-line"><span class="d">Hoje</span><span class="desc">Saldo atual
+        <small style="color:var(--muted);display:block">Calculado do saldo de exemplo + contas baixadas no mês. Para corrigir, mexa na conta baixada.</small></span>
+        <span class="bal">${BRL(start)}</span>
+        <span class="flow-actions"><button class="btn small ghost" id="btnFluxoBaixadas">Ver contas baixadas</button></span></div>
       ${lines.map(({c,bal})=>`<div class="flow-line">
         <span class="d">${fmtD(c.due)}${isLate(c)?' <span class="tag late">atrasada</span>':""}</span>
-        <span class="desc">${c.tipo==="in"?"↓":"↑"} ${esc(c.who)} <small style="color:var(--muted)">${c.tipo==="in"?"+":"−"}${BRL(c.value)}</small></span>
-        <span class="bal ${bal<0?"neg":""}">${BRL(bal)}</span></div>`).join("")}
+        <span class="desc">${c.tipo==="in"?"↓":"↑"} ${esc(c.who)} <small style="color:var(--muted)">${esc(c.desc)} · ${c.tipo==="in"?"+":"−"}${BRL(c.value)}</small></span>
+        <span class="bal ${bal<0?"neg":""}">${BRL(bal)}</span>
+        <span class="flow-actions">
+          <button class="btn small ghost" data-editar="${c.id}">✎ Editar conta</button>
+          <button class="btn small danger" data-excluir="${c.id}">Excluir conta</button>
+        </span></div>`).join("")}
     </div>
-    <p style="color:var(--muted);font-size:13.5px;margin-top:14px">A previsão usa as contas abertas e o vencimento de cada uma. Deu baixa, o saldo de hoje já muda.</p>`;
+    <p style="color:var(--muted);font-size:13.5px;margin-top:14px;line-height:1.6">Cada linha do dia a dia é uma conta aberta de Contas — editar ou excluir aqui altera a conta de origem e a previsão recalcula na hora. Deu baixa, o saldo de hoje já muda.</p>`;
+  $("#btnFluxoBaixadas").onclick=()=>goContas("baixadas");
+  bindRows($("#view-fluxo"));
 }
 
 /* ================= importação de extrato OFX =================
@@ -789,30 +842,61 @@ function renderConciliacao(){
         <div class="pair"><span><b>${esc(e.desc)}</b> ${e.origem==="ofx"?'<span class="tag ofx">OFX</span>':""}<br><small>${fmtD(e.date)} · extrato do banco</small></span>
         <b style="color:${e.value>=0?"var(--green-d)":"var(--red)"}">${e.value>=0?"+":"−"}${BRL(Math.abs(e.value))}</b></div>
         ${s?`<div class="pair" style="margin-top:9px"><span>↔ <b>${esc(s.who)}</b> <small>${esc(s.desc)} · baixada ${fmtD(s.paid)}</small></span>
-          <button class="btn small green" data-conferir="${e.id}" data-conta="${s.id}">✓ Conferido, é essa</button></div>`
+          <button class="btn small green" data-conferir="${e.id}" data-conta="${s.id}">✓ Conferido, é essa</button></div>
+          <div class="row-actions">
+            <button class="btn small ghost" data-editar="${s.id}">✎ Editar conta</button>
+            <button class="btn small danger" data-excluir="${s.id}">Excluir conta</button>
+          </div>`
         :`<div class="pair" style="margin-top:9px"><small>Sem conta baixada com esse valor. Dê baixa na conta ou marque como conferido avulso.</small>
           <button class="btn small ghost" data-conferir="${e.id}">Marcar conferido</button></div>`}
-        ${e.origem==="ofx"?`<button class="link-btn danger" data-remover-ofx="${e.id}">Remover lançamento importado</button>`:""}
+        <p class="origin-note">Origem: ${e.origem==="ofx"
+          ?"linha importada do extrato OFX do banco — não se edita aqui (é o registro do banco). Se veio errada ou duplicada, remova e importe de novo; a conta do sistema você edita em Contas."
+          :"linha do extrato de exemplo do banco — não se edita aqui (é o registro do banco). A correção é na conta baixada, em Contas."}</p>
+        <div class="row-actions">
+          <button class="btn small danger" data-remover-extrato="${e.id}">Remover linha do extrato</button>
+        </div>
       </div>`;}).join("")
     :`<div class="empty" style="margin-top:20px"><span class="big">✓</span>Extrato todo conferido. Mês fechado sem diferença!</div>`}
     ${done?`<h2 class="section-title">Já conferidos</h2><div class="card">
-      ${conferidos.map(e=>`<div class="flow-line">
-        <span class="d">${fmtD(e.date)}</span><span class="desc">${esc(e.desc)} ${e.origem==="ofx"?'<span class="tag ofx">OFX</span>':""}</span>
+      ${conferidos.map(e=>{ const lc=e.contaId?db.contas.find(c=>c.id===e.contaId):null; return `<div class="flow-line">
+        <span class="d">${fmtD(e.date)}</span>
+        <span class="desc">${esc(e.desc)} ${e.origem==="ofx"?'<span class="tag ofx">OFX</span>':""}
+          <small style="color:var(--muted);display:block">${lc?`Conferido com a conta de ${esc(lc.who)} (${esc(lc.desc)})`:"Conferido avulso, sem conta ligada"} · linha do banco, não se edita aqui</small></span>
         <span class="bal" style="color:${e.value>=0?"var(--green-d)":"var(--red)"}">${e.value>=0?"+":"−"}${BRL(Math.abs(e.value))} <span class="tag ok">✓</span></span>
-      </div>`).join("")}</div>`:""}`;
+        <span class="flow-actions">
+          <button class="btn small ghost" data-desfazer-conferencia="${e.id}">Desfazer conferência</button>
+          ${lc?`<button class="btn small ghost" data-editar="${lc.id}">✎ Editar conta</button>
+          <button class="btn small danger" data-excluir="${lc.id}">Excluir conta</button>`:""}
+          <button class="btn small danger" data-remover-extrato="${e.id}">Remover linha do extrato</button>
+        </span>
+      </div>`;}).join("")}</div>`:""}`;
   $("#btnOfx").onclick=()=>$("#ofxFile").click();
   $("#view-conciliacao").querySelectorAll("[data-conferir]").forEach(b=>b.onclick=()=>{
     const e=db.extrato.find(x=>x.id===b.dataset.conferir);
     e.conferido=true; e.contaId=b.dataset.conta||null; save(); renderConciliacao();
     toast("Lançamento conferido com o extrato. ✓");
   });
-  $("#view-conciliacao").querySelectorAll("[data-remover-ofx]").forEach(b=>b.onclick=()=>{
-    const e=db.extrato.find(x=>x.id===b.dataset.removerOfx);
-    if(confirm(`Remover o lançamento importado "${e.desc}" de ${BRL(Math.abs(e.value))}?`)){
+  $("#view-conciliacao").querySelectorAll("[data-remover-extrato]").forEach(b=>b.onclick=()=>{
+    const e=db.extrato.find(x=>x.id===b.dataset.removerExtrato);
+    if(!e) return;
+    const lc=e.contaId?db.contas.find(c=>c.id===e.contaId):null;
+    let msg=`Remover a linha do extrato "${e.desc}" de ${BRL(Math.abs(e.value))}?\n\nEla sai da conciliação. A conta do sistema não é apagada.`;
+    if(e.origem==="ofx") msg+=`\n\nSe importar o mesmo OFX de novo, ela volta (a prévia avisa o que já existe).`;
+    if(e.conferido) msg+=`\n\nAtenção: ela está CONFERIDA${lc?` com a conta de ${lc.who}`:""}. A conferência acaba junto e o progresso do mês cai.`;
+    if(confirm(msg)){
       db.extrato=db.extrato.filter(x=>x.id!==e.id); save(); renderConciliacao();
-      toast("Lançamento importado removido.");
+      toast("Linha do extrato removida.");
     }
   });
+  $("#view-conciliacao").querySelectorAll("[data-desfazer-conferencia]").forEach(b=>b.onclick=()=>{
+    const e=db.extrato.find(x=>x.id===b.dataset.desfazerConferencia);
+    if(!e) return;
+    if(confirm(`Desfazer a conferência de "${e.desc}" (${BRL(Math.abs(e.value))})?\n\nA linha volta para "Para conferir" e a conta continua baixada, sem mudar valor nenhum.`)){
+      e.conferido=false; e.contaId=null; save(); renderConciliacao();
+      toast("Conferência desfeita. A linha voltou para conferir.");
+    }
+  });
+  bindRows($("#view-conciliacao"));
   if(ofxPreview){
     refreshOfxSummary();
     $("#view-conciliacao").querySelectorAll("[data-ofx-sel]").forEach(chk=>chk.onchange=()=>{
@@ -848,10 +932,12 @@ function renderRelatorios(){
   db.contas.filter(c=>c.paid&&c.tipo==="out"&&monthKey(c.paid)===thisMonth)
     .forEach(c=>cats[c.cat]=(cats[c.cat]||0)+c.value);
   const catList=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
-  const rank=(list,cls="")=>{ const m=Math.max(...list.map(x=>x[1]),1);
+  const rank=(list,cls="",btn="")=>{ const m=Math.max(...list.map(x=>x[1]),1);
     return `<div class="rank">${list.map(([n,v])=>`<div class="rank-line">
-      <div class="top"><span>${esc(n)}</span><b>${BRL(v)}</b></div>
+      <div class="top"><span>${esc(n)}</span><b>${BRL(v)}</b>${btn?btn(n):""}</div>
       <div class="track"><i class="${cls}" style="width:${v/m*100}%"></i></div></div>`).join("")}</div>`; };
+  const verBtn=(filter,who="",cat="")=>
+    `<button class="btn small ghost" data-ver-contas data-filter="${filter}" data-who="${esc(who)}" data-cat="${esc(cat)}">Ver contas</button>`;
   $("#view-relatorios").innerHTML=`
     <div class="grid kpis3">
       <div class="card kpi"><small>Entrou no mês</small><div class="val in">${BRL(entrou)}</div></div>
@@ -861,21 +947,30 @@ function renderRelatorios(){
     </div>
     <div class="grid two" style="margin-top:14px">
       <div class="card"><h2 class="section-title" style="margin-top:0">Quem está devendo</h2>
+        <p class="origin-note" style="margin:0 0 12px">Soma calculada das contas a receber abertas — não se edita aqui. Para corrigir, abra as contas da pessoa e edite/exclua o lançamento.</p>
         ${devList.length?`<div class="rank">${devList.map(([n,d])=>`<div class="rank-line">
-          <div class="top"><span>${esc(n)} ${d.late?`<span class="tag late">${BRL(d.late)} atrasado</span>`:""}</span><b>${BRL(d.total)}</b></div>
+          <div class="top"><span>${esc(n)} ${d.late?`<span class="tag late">${BRL(d.late)} atrasado</span>`:""}</span><b>${BRL(d.total)}</b>${verBtn("receber",n)}</div>
           <div class="track"><i style="width:${d.total/Math.max(...devList.map(x=>x[1].total),1)*100}%;background:${d.late?"var(--red)":"var(--amber)"}"></i></div>
         </div>`).join("")}</div>`:`<p style="color:var(--muted)">Ninguém devendo. ✓</p>`}
       </div>
-      <div class="card"><h2 class="section-title" style="margin-top:0">Melhores clientes</h2>${rank(topClientes,"g")}</div>
+      <div class="card"><h2 class="section-title" style="margin-top:0">Melhores clientes</h2>
+        <p class="origin-note" style="margin:0 0 12px">Ranking calculado de todas as contas a receber do cliente. Para corrigir, abra as contas dele e edite/exclua o lançamento.</p>
+        ${rank(topClientes,"g",n=>verBtn("todas",n))}</div>
       <div class="card"><h2 class="section-title" style="margin-top:0">Para onde foi o dinheiro</h2>
-        ${catList.length?rank(catList):`<p style="color:var(--muted)">Nenhuma despesa baixada no mês.</p>`}</div>
+        <p class="origin-note" style="margin:0 0 12px">Soma calculada das despesas baixadas no mês, por categoria. Para corrigir, abra as contas baixadas da categoria.</p>
+        ${catList.length?rank(catList,"",n=>verBtn("baixadas","",n)):`<p style="color:var(--muted)">Nenhuma despesa baixada no mês.</p>`}</div>
       <div class="card"><h2 class="section-title" style="margin-top:0">Resumo do mês</h2>
-        <div class="flow-line"><span class="desc">A receber em aberto</span><span class="bal">${BRL(db.contas.filter(c=>!c.paid&&c.tipo==="in").reduce((a,c)=>a+c.value,0))}</span></div>
-        <div class="flow-line"><span class="desc">A pagar em aberto</span><span class="bal">${BRL(db.contas.filter(c=>!c.paid&&c.tipo==="out").reduce((a,c)=>a+c.value,0))}</span></div>
-        <div class="flow-line"><span class="desc">Contas atrasadas</span><span class="bal" style="color:var(--red)">${db.contas.filter(isLate).length}</span></div>
-        <div class="flow-line"><span class="desc">Extrato conferido</span><span class="bal">${db.extrato.filter(e=>e.conferido).length}/${db.extrato.length}</span></div>
+        <div class="flow-line"><span class="desc">A receber em aberto</span><span class="bal">${BRL(db.contas.filter(c=>!c.paid&&c.tipo==="in").reduce((a,c)=>a+c.value,0))}</span>${verBtn("receber")}</div>
+        <div class="flow-line"><span class="desc">A pagar em aberto</span><span class="bal">${BRL(db.contas.filter(c=>!c.paid&&c.tipo==="out").reduce((a,c)=>a+c.value,0))}</span>${verBtn("pagar")}</div>
+        <div class="flow-line"><span class="desc">Contas atrasadas</span><span class="bal" style="color:var(--red)">${db.contas.filter(isLate).length}</span>${verBtn("atrasadas")}</div>
+        <div class="flow-line"><span class="desc">Extrato conferido</span><span class="bal">${db.extrato.filter(e=>e.conferido).length}/${db.extrato.length}</span>
+          <button class="btn small ghost" id="btnRelConciliacao">Ver conciliação</button></div>
+        <p class="origin-note">Resumo calculado das contas e do extrato — número errado se corrige no lançamento de origem, em Contas ou na Conciliação.</p>
       </div>
     </div>`;
+  $("#view-relatorios").querySelectorAll("[data-ver-contas]").forEach(b=>b.onclick=()=>
+    goContas(b.dataset.filter,b.dataset.who||null,b.dataset.cat||null));
+  $("#btnRelConciliacao").onclick=()=>go("conciliacao");
 }
 
 function renderEquipe(){
@@ -883,7 +978,7 @@ function renderEquipe(){
   $("#view-equipe").innerHTML=`
     <div class="rows">${USERS.map(u=>`<div class="row">
       <div class="person"><div class="avatar">${esc(u.name[0])}</div>
-        <div class="info"><b>${esc(u.name)}</b><small>${esc(u.role)}${u.role==="Funcionário"?" — vê só as contas dele":""}</small></div>
+        <div class="info"><b>${esc(u.name)} <span class="tag neutral">exemplo simulado</span></b><small>${esc(u.role)}${u.role==="Funcionário"?" — vê só as contas dele":""}</small></div>
         ${currentUser.id===u.id?`<span class="tag ok">Você está vendo como ele</span>`:
           `<button class="btn small ghost" data-vercomo="${u.id}">Ver como ele</button>`}
       </div>
@@ -895,6 +990,10 @@ function renderEquipe(){
       O dono vê tudo. O financeiro cuida de contas, fluxo e conciliação, sem os relatórios do dono.
       O funcionário vê só as contas dos clientes dele — nada de caixa da empresa.
       Use “Entrar como” no topo para mostrar cada visão na demonstração.</p>
+      <p style="color:var(--muted);font-size:14.5px;line-height:1.65;margin-top:9px">
+      <b style="color:var(--ink)">Editar/excluir usuário:</b> nesta demonstração a equipe é fixa de exemplo
+      (não é cadastro feito por você, e as contas apontam para esses responsáveis), então não há
+      editar/excluir aqui. Na versão paga, o dono cadastra, edita permissões e remove usuários de verdade.</p>
       <button class="btn small ghost" id="btnReset" style="margin-top:13px">Restaurar dados de exemplo</button>
     </div>`;
   $("#view-equipe").querySelectorAll("[data-vercomo]").forEach(b=>b.onclick=()=>{
@@ -922,35 +1021,89 @@ function setUser(id){
 $("#userSel").innerHTML=USERS.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join("");
 $("#userSel").onchange=e=>setUser(e.target.value);
 
-/* ================= nova conta ================= */
+/* ================= nova conta / editar conta ================= */
 let formTipo="in";
-function syncForm(){
+let editingId=null;
+function syncForm(keepCat){
+  const atual=keepCat||$("#fCat").value;
   $("#segIn").className=formTipo==="in"?"on-in":"";
   $("#segOut").className=formTipo==="out"?"on-out":"";
   $("#lblWho").textContent=formTipo==="in"?"Cliente":"Fornecedor / credor";
   $("#fieldPhone").style.display=formTipo==="in"?"block":"none";
-  $("#fCat").innerHTML=(formTipo==="in"?CATS_IN:CATS_OUT).map(c=>`<option>${c}</option>`).join("");
+  const cats=formTipo==="in"?CATS_IN:CATS_OUT;
+  $("#fCat").innerHTML=cats.map(c=>`<option ${c===atual?"selected":""}>${c}</option>`).join("");
+}
+function fillOwner(selectedId){
+  $("#fOwner").innerHTML=USERS.map(u=>`<option value="${u.id}" ${u.id===selectedId?"selected":""}>${esc(u.name)}</option>`).join("");
 }
 function openForm(){
+  editingId=null; formTipo="in";
+  $("#formTitle").textContent="Nova conta";
+  $("#submitFormBtn").textContent="Salvar conta";
+  $("#contaForm").reset();
   $("#fDue").value=addDays(7);
-  $("#fOwner").innerHTML=USERS.map(u=>`<option value="${u.id}" ${u.id===currentUser.id?"selected":""}>${esc(u.name)}</option>`).join("");
+  fillOwner(currentUser.id);
   syncForm();
   $("#overlay").classList.add("open");
   setTimeout(()=>$("#fWho").focus(),60);
 }
+function openEditForm(id){
+  const c=db.contas.find(x=>x.id===id);
+  if(!c) return;
+  const linked=db.extrato.find(e=>e.conferido&&e.contaId===c.id);
+  if(c.paid&&!confirm(
+    `Editar a conta BAIXADA de ${BRL(c.value)} — ${c.who}?\n\n`+
+    `A baixa de ${fmtD(c.paid)}/${c.paid.slice(0,4)} continua valendo.`+
+    (linked?`\n\nEla está CONFERIDA com a linha do extrato "${linked.desc}". Se você mudar o VALOR ou o TIPO (a receber/a pagar), a conferência é desfeita e a linha volta para "Para conferir". Mudando só nome, descrição, vencimento ou categoria, a conferência fica.`:"")+
+    `\n\nSe preferir, cancele e use "Desfazer baixa" primeiro.`)) return;
+  editingId=c.id; formTipo=c.tipo;
+  $("#formTitle").textContent=c.tipo==="in"?"Editar conta a receber":"Editar conta a pagar";
+  $("#submitFormBtn").textContent="Salvar alterações";
+  $("#fWho").value=c.who;
+  $("#fDesc").value=c.desc;
+  $("#fValue").value=c.value.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  $("#fDue").value=c.due;
+  $("#fPhone").value=c.phone||"";
+  fillOwner(c.owner);
+  syncForm(c.cat);
+  $("#overlay").classList.add("open");
+  setTimeout(()=>$("#fWho").focus(),60);
+}
+function parseMoney(raw){
+  let s=String(raw||"").trim().replace(/\s/g,"").replace(/^R\$/i,"");
+  if(s.includes(",")) s=s.replace(/\./g,"").replace(",",".");
+  const v=parseFloat(s);
+  return isNaN(v)?0:Math.round(v*100)/100;
+}
 $("#segIn").onclick=()=>{formTipo="in";syncForm();};
 $("#segOut").onclick=()=>{formTipo="out";syncForm();};
 $("#fab").onclick=openForm;
-$("#cancelForm").onclick=()=>$("#overlay").classList.remove("open");
-$("#overlay").addEventListener("click",e=>{ if(e.target.id==="overlay") $("#overlay").classList.remove("open"); });
+$("#cancelForm").onclick=()=>{ editingId=null; $("#overlay").classList.remove("open"); };
+$("#overlay").addEventListener("click",e=>{ if(e.target.id==="overlay"){ editingId=null; $("#overlay").classList.remove("open"); } });
 $("#contaForm").onsubmit=e=>{
   e.preventDefault();
-  const value=parseFloat($("#fValue").value.replace(/\./g,"").replace(",","."));
+  const value=parseMoney($("#fValue").value);
   if(!value||value<=0){ toast("Confira o valor da conta."); return; }
-  db.contas.push({id:Math.random().toString(36).slice(2,9),tipo:formTipo,
-    who:$("#fWho").value.trim(),desc:$("#fDesc").value.trim(),value,
+  const dados={tipo:formTipo,who:$("#fWho").value.trim(),desc:$("#fDesc").value.trim(),value,
     due:$("#fDue").value,cat:$("#fCat").value,owner:$("#fOwner").value,
-    paid:null,phone:$("#fPhone").value.replace(/\D/g,"")});
+    phone:formTipo==="in"?$("#fPhone").value.replace(/\D/g,""):""};
+  if(editingId){
+    const c=db.contas.find(x=>x.id===editingId);
+    if(!c){ editingId=null; $("#overlay").classList.remove("open"); return; }
+    const linked=db.extrato.find(x=>x.conferido&&x.contaId===c.id);
+    const mudouValorOuTipo=Math.round(c.value*100)!==Math.round(value*100)||c.tipo!==formTipo;
+    Object.assign(c,dados); // paid (baixa) não muda na edição
+    let desfezConferencia=false;
+    if(linked&&mudouValorOuTipo){ linked.conferido=false; linked.contaId=null; desfezConferencia=true; }
+    editingId=null;
+    save(); $("#overlay").classList.remove("open"); e.target.reset();
+    renderNav(); render();
+    toast(desfezConferencia
+      ?"Conta atualizada. Como o valor/tipo mudou, a conferência foi desfeita — confira de novo na Conciliação."
+      :`Conta de ${BRL(value)} — ${dados.who} atualizada. ✓`);
+    return;
+  }
+  db.contas.push({id:Math.random().toString(36).slice(2,9),...dados,paid:null});
   save(); $("#overlay").classList.remove("open"); e.target.reset();
   renderNav(); if(view!=="contas") go("contas"); else render();
   toast(`Conta ${formTipo==="in"?"a receber":"a pagar"} de ${BRL(value)} salva. ✓`);
