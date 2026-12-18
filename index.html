@@ -116,6 +116,22 @@ a{color:inherit;text-decoration:none}
 .match{border:1px solid var(--line);border-radius:13px;padding:13px 15px;margin-top:10px;background:#fbfdff}
 .match .pair{display:flex;justify-content:space-between;gap:10px;font-size:14.5px;flex-wrap:wrap}
 .match small{color:var(--muted)}
+.tag.ofx{background:#e0eaff;color:var(--navy2)}
+.tag.dup{background:var(--amber-bg);color:var(--amber)}
+.ofx-error{background:var(--red-bg);border:1px solid #fecaca;color:#991b1b;border-radius:14px;padding:14px 16px;margin-top:14px;font-size:14.5px;line-height:1.55}
+.ofx-error small{color:#b91c1c}
+.ofx-preview{margin-top:14px;border-color:#bbf7d0}
+.ofx-list{display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:420px;overflow:auto;padding-right:2px}
+.ofx-row{display:flex;align-items:center;gap:11px;border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:#fbfdff;cursor:pointer;min-width:0}
+.ofx-row.dup{opacity:.65;background:var(--amber-bg)}
+.ofx-row input[type=checkbox]{width:20px;height:20px;flex:0 0 20px;accent-color:var(--green-d)}
+.ofx-row .ofx-main{flex:1;min-width:0}
+.ofx-row .ofx-main b{display:block;font-size:14.5px;overflow-wrap:anywhere}
+.ofx-row .ofx-main small{color:var(--muted);font-size:12.5px}
+.ofx-row .ofx-val{flex:0 0 auto;font-size:15px;white-space:nowrap}
+.ofx-actions{display:flex;gap:10px;margin-top:15px;flex-wrap:wrap}
+.ofx-actions .btn{flex:1;justify-content:center;padding:13px;min-width:150px}
+.ofx-actions .btn:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- relatórios ---------- */
 .rank{display:flex;flex-direction:column;gap:11px}
@@ -179,6 +195,11 @@ a{color:inherit;text-decoration:none}
 .mobile-brand{display:none;align-items:center;gap:9px;margin-bottom:14px}
 .mobile-brand .check{width:34px;height:34px;background:var(--green);border-radius:9px;display:grid;place-items:center;color:#fff;font-size:19px;font-weight:800}
 .mobile-brand b{font-size:15.5px}.mobile-brand small{display:block;color:var(--muted);font-size:11.5px}
+/* aviso permanente da demonstração */
+.demo-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:14px;padding:11px 14px;margin-bottom:16px;font-size:13.5px;line-height:1.45}
+.demo-banner span{flex:1;min-width:220px}
+.demo-banner-btn{flex:none;background:#15803d;color:#fff!important;font-weight:700;font-size:13.5px;padding:9px 14px;border-radius:10px;text-decoration:none;white-space:nowrap}
+
 </style>
 </head>
 <body>
@@ -191,6 +212,7 @@ a{color:inherit;text-decoration:none}
 
   <main class="main">
     <div class="mobile-brand"><div class="check">✓</div><div><b>Gestão Pro</b><small>Tá ConferidoPro · Sistemas de Gestão</small></div></div>
+    <div class="demo-banner" role="note"><span><b>Demonstração</b> com dados de exemplo, só neste aparelho e sem login. No plano pago: login da equipe, dados na nuvem e backup automático.</span><a class="demo-banner-btn" href="https://wa.me/5511952316451?text=Ol%C3%A1%21%20Vi%20a%20demonstra%C3%A7%C3%A3o%20do%20Gest%C3%A3o%20Pro%20e%20quero%20assinar%20o%20plano%20pago." target="_blank" rel="noopener">Assinar no WhatsApp</a></div>
     <div class="topbar">
       <h1 id="pageTitle">Início</h1>
       <div class="user-switch"><label for="userSel">Entrar como</label><select id="userSel"></select></div>
@@ -234,6 +256,7 @@ a{color:inherit;text-decoration:none}
     </form>
   </div>
 </div>
+<input type="file" id="ofxFile" accept=".ofx,application/x-ofx" hidden aria-label="Arquivo de extrato OFX">
 <div class="toast" id="toast"></div>
 
 <script>
@@ -307,9 +330,12 @@ function seed(){
 
 let db;
 try{ db = JSON.parse(localStorage.getItem(KEY)) || seed(); }catch(e){ db = seed(); }
+if(!Array.isArray(db.extrato)) db.extrato=[];
 let currentUser = USERS[0];
 let view = "inicio";
 let contaFilter = "abertas";
+let ofxPreview = null;   // prévia da importação OFX (não salva até confirmar)
+let ofxError = "";
 const save = () => localStorage.setItem(KEY, JSON.stringify(db));
 save();
 
@@ -515,12 +541,230 @@ function renderFluxo(){
     <p style="color:var(--muted);font-size:13.5px;margin-top:14px">A previsão usa as contas abertas e o vencimento de cada uma. Deu baixa, o saldo de hoje já muda.</p>`;
 }
 
+/* ================= importação de extrato OFX =================
+   O arquivo é lido só neste aparelho (FileReader/arrayBuffer) e nada é enviado
+   para servidor nenhum; os lançamentos confirmados entram no mesmo extrato
+   salvo em localStorage e já recebem sugestão de par com as contas baixadas. */
+/* OFX-PARSER-START */
+function ofxNormDesc(s){
+  return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+}
+function ofxDecodeEntities(s){
+  return String(s||"")
+    .replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(+n))
+    .replace(/&#x([0-9a-f]+);/gi,(m,n)=>String.fromCharCode(parseInt(n,16)))
+    .replace(/&quot;/gi,'"').replace(/&apos;/gi,"'")
+    .replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&amp;/gi,"&");
+}
+/* Campo OFX nos dois formatos: SGML <TAG>valor (sem fechar) e XML <TAG>valor</TAG> */
+function ofxField(block,tag){
+  const m=block.match(new RegExp("<"+tag+">\\s*([^<\\r\\n]*)","i"));
+  return m?ofxDecodeEntities(m[1]).trim():"";
+}
+/* DTPOSTED: 20261218, 20261218103000, 20261218103000[-3:BRT] — vale o dia do banco */
+function ofxParseDate(raw){
+  const m=String(raw||"").match(/(\d{4})(\d{2})(\d{2})/);
+  if(!m) return null;
+  const y=+m[1],mo=+m[2],d=+m[3];
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return null;
+  return m[1]+"-"+m[2]+"-"+m[3];
+}
+/* TRNAMT: -1234.56 (padrão OFX), -1234,56 e -1.234,56 (variações de banco brasileiro) */
+function ofxParseAmount(raw){
+  let s=String(raw||"").trim().replace(/\s/g,"").replace(/^R\$/i,"");
+  if(!s) return null;
+  let neg=false;
+  if(s.startsWith("(")&&s.endsWith(")")){ neg=true; s=s.slice(1,-1); }
+  if(s.startsWith("-")){ neg=true; s=s.slice(1); }
+  else if(s.startsWith("+")) s=s.slice(1);
+  const lastDot=s.lastIndexOf("."), lastComma=s.lastIndexOf(",");
+  if(lastDot>=0&&lastComma>=0){           // o último separador é o decimal
+    if(lastComma>lastDot) s=s.replace(/\./g,"").replace(",",".");
+    else s=s.replace(/,/g,"");
+  } else if(lastComma>=0) s=s.replace(",",".");
+  if(!/^\d+(\.\d+)?$/.test(s)) return null;
+  return Math.round((neg?-parseFloat(s):parseFloat(s))*100)/100;
+}
+const OFX_DEBIT_TYPES=["DEBIT","PAYMENT","FEE","SRVCHG","CHECK","ATM","POS","DIRECTDEBIT","REPEATPMT","CASH"];
+function parseOFX(text){
+  const src=String(text||"");
+  if(!/<OFX[\s>]/i.test(src)&&!/<STMTTRN>/i.test(src))
+    throw new Error("Esse arquivo não parece um extrato OFX do banco.");
+  const blocks=src.split(/<STMTTRN>/i).slice(1);
+  if(!blocks.length)
+    throw new Error("Não encontrei lançamentos (STMTTRN) nesse arquivo OFX.");
+  const items=[]; let skipped=0;
+  for(const rawBlock of blocks){
+    const block=rawBlock.split(/<\/STMTTRN>|<\/BANKTRANLIST>/i)[0];
+    const date=ofxParseDate(ofxField(block,"DTPOSTED")||ofxField(block,"DTUSER")||ofxField(block,"DTAVAIL"));
+    let value=ofxParseAmount(ofxField(block,"TRNAMT"));
+    const type=(ofxField(block,"TRNTYPE")||"").toUpperCase();
+    if(!date||value===null){ skipped++; continue; }
+    if(value>0&&OFX_DEBIT_TYPES.includes(type)) value=-value; // banco que exporta débito sem sinal
+    const memo=ofxField(block,"MEMO"), name=ofxField(block,"NAME");
+    let desc;
+    if(memo&&name&&ofxNormDesc(memo)!==ofxNormDesc(name)
+       &&!ofxNormDesc(memo).includes(ofxNormDesc(name))
+       &&!ofxNormDesc(name).includes(ofxNormDesc(memo)))
+      desc=memo+" — "+name;
+    else desc=memo||name;
+    if(!desc){
+      const chk=ofxField(block,"CHECKNUM");
+      desc=chk?("Documento "+chk):"Lançamento do extrato";
+    }
+    items.push({date,desc:desc.replace(/\s+/g," ").trim(),value,
+      type:type||(value>=0?"CREDIT":"DEBIT"),fitid:ofxField(block,"FITID")||null});
+  }
+  if(!items.length)
+    throw new Error("Encontrei o arquivo OFX, mas nenhum lançamento válido (com data e valor) para importar.");
+  items.sort((a,b)=>a.date.localeCompare(b.date));
+  return {items,skipped};
+}
+/* OFX-PARSER-END */
+
+/* Banco brasileiro costuma exportar em windows-1252 (acentos); alguns em UTF-8. */
+function decodeOfxBytes(buf){
+  const bytes=new Uint8Array(buf);
+  if(bytes[0]===0xFF&&bytes[1]===0xFE) return new TextDecoder("utf-16le").decode(bytes);
+  if(bytes[0]===0xFE&&bytes[1]===0xFF) return new TextDecoder("utf-16be").decode(bytes);
+  const head=new TextDecoder("windows-1252").decode(bytes.slice(0,2048));
+  if(/CHARSET:\s*(1252|ISO-8859)/i.test(head)) return new TextDecoder("windows-1252").decode(bytes);
+  try{ return new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+  catch(e){ return new TextDecoder("windows-1252").decode(bytes); }
+}
+
+/* Duplicado = mesmo FITID do banco OU mesma data + valor + descrição normalizada.
+   Vem marcado e desmarcado na prévia; o usuário pode remarcar se for lançamento
+   repetido de verdade (ex.: dois PIX iguais no mesmo dia). */
+function markOfxDuplicates(items){
+  const keyOf=e=>e.date+"|"+Math.round(e.value*100)+"|"+ofxNormDesc(e.desc);
+  const existingKeys=new Set(db.extrato.map(keyOf));
+  const existingFit=new Set(db.extrato.map(e=>e.fitid).filter(Boolean));
+  const seenKeys=new Set(), seenFit=new Set();
+  return items.map(it=>{
+    let dupReason="";
+    if(it.fitid&&existingFit.has(it.fitid)) dupReason="Já importado antes";
+    else if(existingKeys.has(keyOf(it))) dupReason="Já existe no extrato";
+    else if((it.fitid&&seenFit.has(it.fitid))||seenKeys.has(keyOf(it))) dupReason="Repetido neste arquivo";
+    seenKeys.add(keyOf(it)); if(it.fitid) seenFit.add(it.fitid);
+    return {...it,dup:!!dupReason,dupReason,selected:!dupReason};
+  });
+}
+
+async function handleOfxFile(file){
+  if(!file) return;
+  ofxError="";
+  try{
+    if(file.size>10*1024*1024)
+      throw new Error("Arquivo muito grande para um extrato OFX (acima de 10 MB). Confira se escolheu o arquivo certo.");
+    const text=decodeOfxBytes(await file.arrayBuffer());
+    const {items,skipped}=parseOFX(text);
+    ofxPreview={fileName:file.name,skipped,items:markOfxDuplicates(items)};
+  }catch(err){
+    ofxPreview=null;
+    ofxError=(err&&err.message)||"Não consegui ler esse arquivo.";
+  }
+  renderConciliacao();
+  const alvo=$("#ofxPreview")||$("#ofxErrorBox");
+  if(alvo) alvo.scrollIntoView({behavior:"smooth",block:"start"});
+  if(ofxError) toast("Não consegui importar esse arquivo. Veja o aviso na tela.");
+}
+
+function ofxSelected(){ return ofxPreview?ofxPreview.items.filter(i=>i.selected):[]; }
+function refreshOfxSummary(){
+  if(!ofxPreview) return;
+  const sel=ofxSelected();
+  const entradas=sel.filter(i=>i.value>=0).reduce((a,i)=>a+i.value,0);
+  const saidas=sel.filter(i=>i.value<0).reduce((a,i)=>a-i.value,0);
+  const sum=$("#ofxSummary"), btn=$("#ofxConfirm");
+  if(sum) sum.innerHTML=`<b>${sel.length} de ${ofxPreview.items.length} selecionados</b> · `+
+    `entradas <b style="color:var(--green-d)">${BRL(entradas)}</b> · `+
+    `saídas <b style="color:var(--red)">${BRL(saidas)}</b>`;
+  if(btn){ btn.disabled=!sel.length;
+    btn.textContent=sel.length?`Importar ${sel.length} ${sel.length===1?"lançamento":"lançamentos"}`:"Selecione ao menos um lançamento"; }
+}
+
+function confirmOfxImport(){
+  const sel=ofxSelected();
+  if(!sel.length) return;
+  const novos=sel.map(i=>({id:Math.random().toString(36).slice(2,9),
+    desc:i.desc,value:i.value,date:i.date,contaId:null,conferido:false,
+    fitid:i.fitid,origem:"ofx"}));
+  db.extrato.push(...novos);
+  ofxPreview=null; ofxError="";
+  save(); renderConciliacao();
+  const pendentes=db.extrato.filter(e=>!e.conferido)
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  const sug=computeSuggestions(pendentes);
+  const comPar=novos.filter(e=>sug.has(e.id)).length;
+  toast(`Extrato importado: ${novos.length} ${novos.length===1?"lançamento":"lançamentos"}.`+
+    (comPar?` ${comPar} já ${comPar===1?"tem":"têm"} conta baixada para conferir.`:""));
+  $("#paraConferir")?.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+/* Par sugerido: conta baixada com o mesmo valor e sentido, ainda não conferida
+   com outra linha; entre as candidatas, a baixa mais perto da data do extrato. */
+function computeSuggestions(pendentes){
+  const used=new Set(db.extrato.filter(e=>e.conferido&&e.contaId).map(e=>e.contaId));
+  const map=new Map();
+  for(const e of pendentes){
+    const cents=Math.round(Math.abs(e.value)*100);
+    const cands=db.contas.filter(c=>c.paid&&Math.round(c.value*100)===cents&&
+      (e.value>=0)===(c.tipo==="in")&&!used.has(c.id));
+    if(!cands.length) continue;
+    cands.sort((a,b)=>Math.abs(parseD(a.paid)-parseD(e.date))-Math.abs(parseD(b.paid)-parseD(e.date)));
+    map.set(e.id,cands[0]); used.add(cands[0].id);
+  }
+  return map;
+}
+
+function ofxPreviewHtml(){
+  if(!ofxPreview) return "";
+  const dups=ofxPreview.items.filter(i=>i.dup).length;
+  return `<div class="card ofx-preview" id="ofxPreview">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+      <b style="font-size:16px">Prévia da importação</b>
+      <span style="color:var(--muted);font-size:13.5px;overflow-wrap:anywhere">${esc(ofxPreview.fileName)} · ${ofxPreview.items.length} lançamentos encontrados</span>
+    </div>
+    <p style="color:var(--muted);font-size:14px;line-height:1.55;margin-top:7px">
+      Confira e desmarque o que não quer importar. Nada entra antes de você confirmar.
+      ${dups?`<b style="color:var(--amber)">${dups} ${dups===1?"lançamento já existe":"lançamentos já existem"} e ${dups===1?"veio desmarcado":"vieram desmarcados"}</b> para não duplicar.`:""}
+      ${ofxPreview.skipped?`${ofxPreview.skipped} ${ofxPreview.skipped===1?"lançamento sem data/valor foi ignorado":"lançamentos sem data/valor foram ignorados"}.`:""}
+    </p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:11px">
+      <span id="ofxSummary" style="font-size:14px"></span>
+      <span style="display:flex;gap:6px">
+        <button class="btn small ghost" id="ofxAll">Marcar todos</button>
+        <button class="btn small ghost" id="ofxNone">Desmarcar todos</button>
+      </span>
+    </div>
+    <div class="ofx-list">${ofxPreview.items.map((i,idx)=>`
+      <label class="ofx-row ${i.dup?"dup":""}">
+        <input type="checkbox" data-ofx-sel="${idx}" ${i.selected?"checked":""}
+          aria-label="Importar ${esc(i.desc)}">
+        <span class="ofx-main"><b>${esc(i.desc)}</b>
+          <small>${fmtD(i.date)}/${i.date.slice(0,4)} · ${i.value>=0?"Entrada":"Saída"}${i.type?" · "+esc(i.type):""}
+          ${i.dup?` <span class="tag dup">${esc(i.dupReason)} — não importar</span>`:""}</small></span>
+        <b class="ofx-val" style="color:${i.value>=0?"var(--green-d)":"var(--red)"}">${i.value>=0?"+":"−"}${BRL(Math.abs(i.value))}</b>
+      </label>`).join("")}
+    </div>
+    <div class="ofx-actions">
+      <button class="btn ghost" id="ofxCancel">Cancelar</button>
+      <button class="btn green" id="ofxConfirm">Importar</button>
+    </div>
+  </div>`;
+}
+
 function renderConciliacao(){
   const total=db.extrato.length, done=db.extrato.filter(e=>e.conferido).length;
   const pct=total?Math.round(done/total*100):100;
-  const pendentes=db.extrato.filter(e=>!e.conferido);
-  const suggestion=e=>db.contas.find(c=>c.paid&&c.value===Math.abs(e.value)&&
-    (e.value>0)===(c.tipo==="in")&&!db.extrato.some(x=>x.conferido&&x.contaId===c.id));
+  const pendentes=db.extrato.filter(e=>!e.conferido)
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  const conferidos=db.extrato.filter(e=>e.conferido)
+    .sort((a,b)=>b.date.localeCompare(a.date));
+  const sugestoes=computeSuggestions(pendentes);
   $("#view-conciliacao").innerHTML=`
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
@@ -529,28 +773,64 @@ function renderConciliacao(){
       </div>
       <div class="progress"><i style="width:${pct}%"></i></div>
       <small style="color:var(--muted)">Cada linha do extrato é casada com a conta baixada no sistema. Conferiu, marca — e o mês fecha sem diferença.</small>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px">
+        <button class="btn green" id="btnOfx">⤒ Importar extrato OFX</button>
+        <small style="color:var(--muted);flex:1;min-width:210px;line-height:1.5">Exporte o extrato em OFX no app/site do banco. O arquivo é lido aqui no aparelho e não sai dele; os dados continuam salvos neste aparelho (demonstração).</small>
+      </div>
     </div>
-    ${pendentes.length?`<h2 class="section-title">Para conferir</h2>`+pendentes.map(e=>{
-      const s=suggestion(e);
+    ${ofxError?`<div class="ofx-error" id="ofxErrorBox" role="alert">
+      <b>Não consegui ler esse arquivo.</b> ${esc(ofxError)}<br>
+      <small>Exporte o extrato em formato OFX no app/site do banco (geralmente em Extrato → Exportar → OFX) e tente de novo. PDF e CSV não entram nesta importação.</small>
+    </div>`:""}
+    ${ofxPreviewHtml()}
+    ${pendentes.length?`<h2 class="section-title" id="paraConferir">Para conferir</h2>`+pendentes.map(e=>{
+      const s=sugestoes.get(e.id);
       return `<div class="match">
-        <div class="pair"><span><b>${esc(e.desc)}</b><br><small>${fmtD(e.date)} · extrato do banco</small></span>
+        <div class="pair"><span><b>${esc(e.desc)}</b> ${e.origem==="ofx"?'<span class="tag ofx">OFX</span>':""}<br><small>${fmtD(e.date)} · extrato do banco</small></span>
         <b style="color:${e.value>=0?"var(--green-d)":"var(--red)"}">${e.value>=0?"+":"−"}${BRL(Math.abs(e.value))}</b></div>
         ${s?`<div class="pair" style="margin-top:9px"><span>↔ <b>${esc(s.who)}</b> <small>${esc(s.desc)} · baixada ${fmtD(s.paid)}</small></span>
           <button class="btn small green" data-conferir="${e.id}" data-conta="${s.id}">✓ Conferido, é essa</button></div>`
         :`<div class="pair" style="margin-top:9px"><small>Sem conta baixada com esse valor. Dê baixa na conta ou marque como conferido avulso.</small>
           <button class="btn small ghost" data-conferir="${e.id}">Marcar conferido</button></div>`}
+        ${e.origem==="ofx"?`<button class="link-btn danger" data-remover-ofx="${e.id}">Remover lançamento importado</button>`:""}
       </div>`;}).join("")
     :`<div class="empty" style="margin-top:20px"><span class="big">✓</span>Extrato todo conferido. Mês fechado sem diferença!</div>`}
     ${done?`<h2 class="section-title">Já conferidos</h2><div class="card">
-      ${db.extrato.filter(e=>e.conferido).map(e=>`<div class="flow-line">
-        <span class="d">${fmtD(e.date)}</span><span class="desc">${esc(e.desc)}</span>
+      ${conferidos.map(e=>`<div class="flow-line">
+        <span class="d">${fmtD(e.date)}</span><span class="desc">${esc(e.desc)} ${e.origem==="ofx"?'<span class="tag ofx">OFX</span>':""}</span>
         <span class="bal" style="color:${e.value>=0?"var(--green-d)":"var(--red)"}">${e.value>=0?"+":"−"}${BRL(Math.abs(e.value))} <span class="tag ok">✓</span></span>
       </div>`).join("")}</div>`:""}`;
+  $("#btnOfx").onclick=()=>$("#ofxFile").click();
   $("#view-conciliacao").querySelectorAll("[data-conferir]").forEach(b=>b.onclick=()=>{
     const e=db.extrato.find(x=>x.id===b.dataset.conferir);
     e.conferido=true; e.contaId=b.dataset.conta||null; save(); renderConciliacao();
     toast("Lançamento conferido com o extrato. ✓");
   });
+  $("#view-conciliacao").querySelectorAll("[data-remover-ofx]").forEach(b=>b.onclick=()=>{
+    const e=db.extrato.find(x=>x.id===b.dataset.removerOfx);
+    if(confirm(`Remover o lançamento importado "${e.desc}" de ${BRL(Math.abs(e.value))}?`)){
+      db.extrato=db.extrato.filter(x=>x.id!==e.id); save(); renderConciliacao();
+      toast("Lançamento importado removido.");
+    }
+  });
+  if(ofxPreview){
+    refreshOfxSummary();
+    $("#view-conciliacao").querySelectorAll("[data-ofx-sel]").forEach(chk=>chk.onchange=()=>{
+      ofxPreview.items[+chk.dataset.ofxSel].selected=chk.checked;
+      refreshOfxSummary();
+    });
+    const setAll=v=>{
+      ofxPreview.items.forEach(i=>i.selected=v&&!i.dup);
+      $("#view-conciliacao").querySelectorAll("[data-ofx-sel]").forEach(chk=>{
+        chk.checked=ofxPreview.items[+chk.dataset.ofxSel].selected;
+      });
+      refreshOfxSummary();
+    };
+    $("#ofxAll").onclick=()=>setAll(true);
+    $("#ofxNone").onclick=()=>setAll(false);
+    $("#ofxCancel").onclick=()=>{ ofxPreview=null; renderConciliacao(); toast("Importação cancelada. Nada foi importado."); };
+    $("#ofxConfirm").onclick=confirmOfxImport;
+  }
 }
 
 function renderRelatorios(){
@@ -675,6 +955,12 @@ $("#contaForm").onsubmit=e=>{
   renderNav(); if(view!=="contas") go("contas"); else render();
   toast(`Conta ${formTipo==="in"?"a receber":"a pagar"} de ${BRL(value)} salva. ✓`);
 };
+
+$("#ofxFile").addEventListener("change",e=>{
+  const file=e.target.files&&e.target.files[0];
+  e.target.value=""; // permite escolher o mesmo arquivo de novo (ex.: testar duplicidade)
+  handleOfxFile(file);
+});
 
 go("inicio");
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))

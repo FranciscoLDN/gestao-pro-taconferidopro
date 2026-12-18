@@ -19,7 +19,11 @@ Sistema de gestão financeira para **empresas médias**. Preço de lançamento: 
 - **Fluxo de caixa** — saldo hoje, saldo previsto em 30 dias, gráfico semana a semana e
   previsão dia a dia com saldo acumulado.
 - **Conciliação bancária** — linhas do extrato casadas com as contas baixadas pelo valor;
-  botão "Conferido, é essa" e progresso do mês conferido.
+  botão "Conferido, é essa" e progresso do mês conferido. **Importar extrato OFX**: o arquivo
+  `.ofx` exportado do banco é lido no próprio aparelho (não sai dele), com prévia selecionável
+  (data, descrição, valor, entrada/saída), duplicados marcados e desmarcados (mesmo FITID ou
+  mesma data+valor+descrição) e sugestão de par com as contas baixadas logo após importar.
+  O extrato de exemplo e a conferência manual continuam iguais.
 - **Relatórios** — entrou, saiu, sobrou (com % do que entrou), quem está devendo (com parte
   atrasada), melhores clientes, para onde foi o dinheiro (por categoria) e resumo do mês.
 - **Equipe** — usuários e permissões simuladas, com "Ver como ele" / seletor **Entrar como**
@@ -43,19 +47,23 @@ Sistema de gestão financeira para **empresas médias**. Preço de lançamento: 
 
 ## Como publicar (GitHub Desktop → Vercel)
 
-1. Criar um repositório novo no GitHub (ex.: `gestao-pro`) e clonar no computador.
-2. Copiar **o conteúdo** desta pasta (não a pasta) para dentro do clone:
+Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
+`gestao-pro-taconferidopro`). Para atualizar:
+
+1. Copiar **o conteúdo** desta pasta (não a pasta) por cima do clone do repositório:
    `index.html`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`, `README.md`.
-3. No GitHub Desktop: Commit to `main` → **Push origin**.
-4. Na Vercel: Add New Project → importar o repositório → Deploy (sem framework, sem build).
-5. Abrir o link gerado no celular e conferir: Início, dar uma baixa, cobrar no WhatsApp,
-   conciliar um lançamento. Publicar não é validar — testar no aparelho.
+2. No GitHub Desktop: Commit to `main` → **Push origin**. A Vercel publica sozinha.
+3. Abrir o link no celular e conferir: Início, dar uma baixa, cobrar no WhatsApp,
+   importar um extrato OFX e conciliar um lançamento. Publicar não é validar — testar no aparelho.
 
 ## Limitações honestas deste modelo
 
 - Dados só no aparelho (localStorage): trocou de celular/computador sem a versão em nuvem, não leva junto.
 - Login/permissões são simulados para demonstração (seletor "Entrar como"), sem senha real.
-- Extrato bancário é de exemplo; importação de extrato real (OFX/CSV) entra na adaptação.
+- Importação de extrato é só **OFX** (SGML dos bancos brasileiros e XML), lido no aparelho;
+  PDF e CSV não entram. O extrato de exemplo continua na demonstração — importar um OFX real
+  mistura os lançamentos reais com os de exemplo até a versão em nuvem/adaptação ao cliente.
+  A sugestão de par casa pelo valor e sentido (conta baixada), não pela descrição.
 - Sem nota fiscal, sem boleto/PIX integrado, sem cobrança automática da assinatura —
   entram depois, quando cliente pagante pedir.
 - WhatsApp do cliente precisa estar cadastrado na conta para a cobrança abrir direto na conversa.
