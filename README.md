@@ -30,9 +30,11 @@ Sistema de gestão financeira para **empresas médias**. Preço de lançamento: 
   conferir, o par sai dos pendentes e fica no histórico **Ver conferidos**, com
   **Desfazer conferência**. **Editar/Excluir dos dois lados** (item do extrato e conta
   do sistema; editar valor/tipo de item conferido desfaz a conferência com aviso).
-  Lançamento único no botão azul **Lançamento Bancário** (origem: item do extrato ou
-  manual a pagar/receber, com baixa opcional) e, abaixo, botão azul **Cadastro de
-  bancos** no mesmo modelo (contas com saldo informado, editar/excluir, nova conta).
+  No topo, dois painéis **sempre abertos** (sem botão para abrir), título em negrito:
+  **Lançamento Bancário** (origem: item do extrato ou manual a pagar/receber, com
+  baixa opcional) e **Cadastro de bancos** (contas com saldo informado,
+  editar/excluir e formulário de nova conta). Salvar limpa o formulário e ele
+  continua aberto; Editar (lançamento ou banco) preenche o formulário aberto.
   Item sem par tem **+ Criar lançamento e conferir**. **Importar extrato OFX**: arquivo
   `.ofx` do banco lido no próprio aparelho (não sai dele), prévia selecionável,
   duplicados marcados e desmarcados (FITID ou data+valor+descrição), entra no banco

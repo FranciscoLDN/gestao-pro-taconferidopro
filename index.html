@@ -143,13 +143,17 @@ a{color:inherit;text-decoration:none}
 .ofx-actions .btn:disabled{opacity:.45;cursor:not-allowed}
 
 
-/* conciliação padrão Caixa v2: botões azuis, cartões compactos, dois lados */
+/* conciliação: painéis sempre abertos no topo (sem botão para abrir, sem barra
+   fixa), título em negrito forte no mesmo padrão de "Bancos e contas
+   cadastradas", cartões compactos, dois lados */
 .btn.blue{background:#1a56db;color:#fff;justify-content:center}
 .btn.blue:hover{background:#1748b5}
-.conc-blue-btns{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:15px}
-.conc-blue-btns .btn.blue{min-width:min(280px,100%);padding:13px 20px;font-size:15.5px;border-radius:12px}
-.conc-panel{border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px;background:#fbfdff}
-.conc-panel h3{font-size:16px;margin-bottom:12px}
+.conc-panels{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-bottom:14px}
+.conc-panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);box-shadow:var(--shadow);min-width:0}
+.conc-panel h3{font-size:16px;font-weight:800;margin-bottom:12px}
+.conc-panel .bank-grid{grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr))}
+#painelLancamento,#painelBancos,#bancoForm{scroll-margin-top:16px}
+@media(max-width:1100px){.conc-panels{grid-template-columns:minmax(0,1fr)}}
 .conc-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .conc-form .full{grid-column:1/-1}
 .conc-form label{display:block;font-size:13px;font-weight:650;color:var(--muted);margin-bottom:6px}
@@ -178,7 +182,7 @@ a{color:inherit;text-decoration:none}
 .tag.sem{background:var(--bg);color:var(--muted)}
 .ofx-row-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
 .ofx-row-actions select{padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px;max-width:100%}
-@media(max-width:760px){.conc-grid{grid-template-columns:minmax(0,1fr)}.conc-form{grid-template-columns:1fr}.conc-blue-btns .btn.blue{width:100%}}
+@media(max-width:760px){.conc-grid{grid-template-columns:minmax(0,1fr)}.conc-form{grid-template-columns:1fr}}
 
 /* ---------- relatórios ---------- */
 .rank{display:flex;flex-direction:column;gap:11px}
@@ -446,7 +450,7 @@ let relPeriodo = "mes";      // relatório: mes | passado | 30dias | personaliza
 let relIni = null, relFim = null;  // datas do período personalizado
 let ofxPreview = null;   // prévia da importação OFX (não salva até confirmar)
 let ofxError = "";
-let showLancamento=false, showBancos=false, showBancoForm=false, showConferidos=false;
+let showConferidos=false;   // painéis da conciliação ficam sempre abertos
 let lancOrigem="extrato", editingExtratoId=null, editingBancoId=null, ofxBancoId=null;
 const save = () => localStorage.setItem(KEY, JSON.stringify(db));
 save();
@@ -983,46 +987,11 @@ function renderConciliacao(){
   };
 
   $("#view-conciliacao").innerHTML=`
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
-        <b style="font-size:16px">Conciliação bancária</b>
-        <span style="color:var(--muted);font-size:14px">${done} de ${total} conferidos · ${pct}%</span>
-      </div>
-      <div class="progress"><i style="width:${pct}%"></i></div>
-      <small style="color:var(--muted)">Extrato de um lado, lançamentos do sistema do outro. Quando bater, toque em <b>Conferido</b> e o par sai dos pendentes.</small>
-      <div class="conc-blue-btns">
-        <button type="button" class="btn blue" id="btnLancamento" aria-expanded="${showLancamento}">Lançamento Bancário</button>
-        <button type="button" class="btn blue" id="btnCadastroBancos" aria-expanded="${showBancos}">Cadastro de bancos</button>
-      </div>
-      ${showBancos?`<div class="conc-panel" id="painelBancos">
-        <h3>Bancos e contas cadastradas</h3>
-        <div class="bank-grid">
-          ${db.bancos.map(b=>`<div class="bank-card">
-            <small>${esc(b.nome)}${b.ativo?"":" (inativa)"}</small>
-            <div class="saldo">${BRL(b.saldo||0)}</div>
-            <div class="meta">Ag. ${esc(b.agencia||"—")} · Conta ${esc(b.conta||"—")} · saldo informado</div>
-            <div class="compact-actions">
-              <button class="btn small ghost" data-editar-banco="${b.id}">Editar</button>
-              <button class="btn small danger" data-excluir-banco="${b.id}">Excluir</button>
-            </div></div>`).join("")}
-          <button type="button" class="bank-card" id="btnNovoBanco" style="text-align:center;font-weight:700;color:var(--navy2);cursor:pointer">+ Cadastrar banco / conta</button>
-        </div>
-        ${showBancoForm?`<form id="bancoForm" class="conc-form" style="margin-top:16px">
-          <h3 class="full">${bancoEditando?"Editar conta":"Nova conta"}</h3>
-          <div><label for="bcNome">Nome do banco</label><input id="bcNome" required placeholder="Ex.: Bradesco" value="${bancoEditando?esc(bancoEditando.nome):""}"></div>
-          <div><label for="bcSaldo">Saldo informado (R$)</label><input id="bcSaldo" inputmode="decimal" placeholder="0,00" value="${bancoEditando?valFmt(bancoEditando.saldo||0):""}"></div>
-          <div><label for="bcAgencia">Agência</label><input id="bcAgencia" placeholder="Ex.: 1234-5" value="${bancoEditando?esc(bancoEditando.agencia||""):""}"></div>
-          <div><label for="bcConta">Conta</label><input id="bcConta" placeholder="Ex.: 12345-6" value="${bancoEditando?esc(bancoEditando.conta||""):""}"></div>
-          <label class="conc-check full"><input type="checkbox" id="bcAtivo" ${!bancoEditando||bancoEditando.ativo?"checked":""}> Conta ativa</label>
-          <div class="full" style="display:flex;gap:10px;flex-wrap:wrap">
-            <button type="submit" class="btn blue">${bancoEditando?"Salvar conta":"Cadastrar banco/conta"}</button>
-            <button type="button" class="btn ghost" id="btnCancelarBanco">Cancelar</button>
-          </div>
-        </form>`:""}
-      </div>`:""}
-      ${showLancamento?`<div class="conc-panel" id="painelLancamento">
-        <h3>${editando?"Editar lançamento bancário":"Lançamento Bancário"}</h3>
-        ${editando?"":`<div class="seg" role="group" aria-label="Origem do lançamento">
+    <div class="conc-panels">
+      <div class="conc-panel" id="painelLancamento">
+        <h3>Lançamento Bancário</h3>
+        ${editando?`<p style="color:var(--muted);font-size:13.5px;margin:-4px 0 13px"><b style="color:var(--ink)">Editando:</b> ${esc(editando.desc)} — salve ou cancele a edição; o formulário continua aberto.</p>`
+        :`<div class="seg" role="group" aria-label="Origem do lançamento">
           <button type="button" id="origemExtrato" class="${lancOrigem==="extrato"?"on-in":""}">Item do extrato</button>
           <button type="button" id="origemManual" class="${lancOrigem==="manual"?"on-out":""}">Manual (a pagar / receber)</button>
         </div>
@@ -1033,7 +1002,7 @@ function renderConciliacao(){
           <div><label for="lbTipo">Tipo</label><select id="lbTipo">
             <option value="entrada" ${editando&&editando.value>=0?"selected":""}>Entrada</option>
             <option value="saida" ${editando&&editando.value<0?"selected":""}>Saída</option></select></div>
-          <div><label for="lbData">${lancOrigem==="extrato"||editando?"Data no extrato":"Vencimento"}</label>
+          <div><label for="lbData" id="lbDataLabel">${lancOrigem==="extrato"||editando?"Data no extrato":"Vencimento"}</label>
             <input id="lbData" type="date" required value="${editando?editando.date:iso(today())}"></div>
           <div class="full" id="campoWho" style="display:${lancOrigem==="manual"&&!editando?"block":"none"}">
             <label for="lbWho">Cliente / fornecedor</label><input id="lbWho" placeholder="Nome"></div>
@@ -1052,10 +1021,43 @@ function renderConciliacao(){
             <input type="checkbox" id="lbBaixa" checked> Já entrou/saiu da conta (dar baixa e mostrar nos lançamentos do sistema)</label>
           <div class="full" style="display:flex;gap:10px;flex-wrap:wrap">
             <button type="submit" class="btn blue">${editando?"Salvar item do extrato":lancOrigem==="extrato"?"Lançar item do extrato":"Lançar manual"}</button>
-            <button type="button" class="btn ghost" id="btnCancelarLancamento">Cancelar</button>
+            ${editando?`<button type="button" class="btn ghost" id="btnCancelarLancamento">Cancelar edição</button>`:""}
           </div>
         </form>
-      </div>`:""}
+      </div>
+      <div class="conc-panel" id="painelBancos">
+        <h3>Cadastro de bancos</h3>
+        ${db.bancos.length?`<div class="bank-grid">
+          ${db.bancos.map(b=>`<div class="bank-card">
+            <small>${esc(b.nome)}${b.ativo?"":" (inativa)"}</small>
+            <div class="saldo">${BRL(b.saldo||0)}</div>
+            <div class="meta">Ag. ${esc(b.agencia||"—")} · Conta ${esc(b.conta||"—")} · saldo informado</div>
+            <div class="compact-actions">
+              <button class="btn small ghost" data-editar-banco="${b.id}">Editar</button>
+              <button class="btn small danger" data-excluir-banco="${b.id}">Excluir</button>
+            </div></div>`).join("")}
+        </div>`:`<p style="color:var(--muted);font-size:14px">Nenhum banco cadastrado. Cadastre no formulário abaixo.</p>`}
+        <form id="bancoForm" class="conc-form" style="margin-top:16px;padding-top:16px;border-top:1px dashed var(--line)">
+          <h3 class="full">${bancoEditando?"Editar conta":"Nova conta"}</h3>
+          <div><label for="bcNome">Nome do banco</label><input id="bcNome" required placeholder="Ex.: Bradesco" value="${bancoEditando?esc(bancoEditando.nome):""}"></div>
+          <div><label for="bcSaldo">Saldo informado (R$)</label><input id="bcSaldo" inputmode="decimal" placeholder="0,00" value="${bancoEditando?valFmt(bancoEditando.saldo||0):""}"></div>
+          <div><label for="bcAgencia">Agência</label><input id="bcAgencia" placeholder="Ex.: 1234-5" value="${bancoEditando?esc(bancoEditando.agencia||""):""}"></div>
+          <div><label for="bcConta">Conta</label><input id="bcConta" placeholder="Ex.: 12345-6" value="${bancoEditando?esc(bancoEditando.conta||""):""}"></div>
+          <label class="conc-check full"><input type="checkbox" id="bcAtivo" ${!bancoEditando||bancoEditando.ativo?"checked":""}> Conta ativa</label>
+          <div class="full" style="display:flex;gap:10px;flex-wrap:wrap">
+            <button type="submit" class="btn blue">${bancoEditando?"Salvar conta":"Cadastrar banco/conta"}</button>
+            ${bancoEditando?`<button type="button" class="btn ghost" id="btnCancelarBanco">Cancelar edição</button>`:""}
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+        <b style="font-size:16px">Conciliação bancária</b>
+        <span style="color:var(--muted);font-size:14px">${done} de ${total} conferidos · ${pct}%</span>
+      </div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      <small style="color:var(--muted)">Extrato de um lado, lançamentos do sistema do outro. Quando bater, toque em <b>Conferido</b> e o par sai dos pendentes.</small>
       <div class="ofx-row-actions">
         <button class="btn green" id="btnOfx">⤒ Importar extrato OFX</button>
         <select id="ofxBanco" aria-label="Conta bancária do extrato OFX">
@@ -1107,17 +1109,6 @@ function renderConciliacao(){
   $("#btnOfx").onclick=()=>$("#ofxFile").click();
   if($("#btnConcRelatorio")) $("#btnConcRelatorio").onclick=()=>go("relatorios");
   $("#ofxBanco").onchange=e=>{ ofxBancoId=e.target.value; };
-  $("#btnLancamento").onclick=()=>{
-    showLancamento=!showLancamento;
-    if(showLancamento&&!editingExtratoId) lancOrigem="extrato";
-    if(!showLancamento) editingExtratoId=null;
-    renderConciliacao();
-    if(showLancamento) $("#painelLancamento")?.scrollIntoView({behavior:"smooth",block:"start"});
-  };
-  $("#btnCadastroBancos").onclick=()=>{
-    showBancos=!showBancos; renderConciliacao();
-    if(showBancos) $("#painelBancos")?.scrollIntoView({behavior:"smooth",block:"start"});
-  };
   root.querySelectorAll("[data-detalhe]").forEach(b=>b.onclick=()=>{
     document.getElementById(b.dataset.detalhe)?.classList.toggle("open");
   });
@@ -1141,7 +1132,7 @@ Ele entra baixado em Contas, na data do extrato.`)) return;
     toast("Lançamento criado e conferido. ✓");
   });
   root.querySelectorAll("[data-editar-extrato]").forEach(b=>b.onclick=()=>{
-    editingExtratoId=b.dataset.editarExtrato; lancOrigem="extrato"; showLancamento=true;
+    editingExtratoId=b.dataset.editarExtrato; lancOrigem="extrato";
     renderConciliacao();
     $("#painelLancamento")?.scrollIntoView({behavior:"smooth",block:"start"});
   });
@@ -1160,7 +1151,7 @@ Se importar o mesmo OFX de novo, ele volta (a prévia avisa o que já existe).`;
 Atenção: ele está CONFERIDO${lc?` com a conta de ${lc.who}`:""}. A conferência acaba junto.`;
     if(confirm(msg)){
       db.extrato=db.extrato.filter(x=>x.id!==e.id);
-      if(editingExtratoId===e.id){ editingExtratoId=null; showLancamento=false; }
+      if(editingExtratoId===e.id){ editingExtratoId=null; lancOrigem="extrato"; }
       save(); renderConciliacao();
       toast("Item do extrato excluído.");
     }
@@ -1189,6 +1180,7 @@ O item volta para os pendentes e a conta continua baixada.`)){
       ?"O que o banco mostrou: tarifa, taxa, crédito."
       :"O que você sabe que vai pagar ou receber. Entra em Contas e, baixado, aparece nos lançamentos do sistema.";
     const show=(id,on,flex)=>{ const el=$(id); if(el) el.style.display=on?(flex?"flex":"block"):"none"; };
+    const dl=$("#lbDataLabel"); if(dl) dl.textContent=o==="extrato"?"Data no extrato":"Vencimento";
     show("#campoWho",o==="manual"); show("#campoCat",o==="manual");
     show("#campoBaixa",o==="manual",true); show("#campoBanco",o==="extrato");
     const submit=$("#lancamentoForm button[type=submit]");
@@ -1197,7 +1189,7 @@ O item volta para os pendentes e a conta continua baixada.`)){
   if($("#origemExtrato")) $("#origemExtrato").onclick=()=>setOrigem("extrato");
   if($("#origemManual")) $("#origemManual").onclick=()=>setOrigem("manual");
   if($("#btnCancelarLancamento")) $("#btnCancelarLancamento").onclick=()=>{
-    showLancamento=false; editingExtratoId=null; renderConciliacao();
+    editingExtratoId=null; lancOrigem="extrato"; renderConciliacao();   // limpa e continua aberto
   };
   if($("#lancamentoForm")) $("#lancamentoForm").onsubmit=ev=>{
     ev.preventDefault();
@@ -1207,7 +1199,7 @@ O item volta para os pendentes e a conta continua baixada.`)){
     const desc=$("#lbDesc").value.trim(), data=$("#lbData").value;
     if(editingExtratoId){
       const e=db.extrato.find(x=>x.id===editingExtratoId);
-      if(!e){ editingExtratoId=null; showLancamento=false; renderConciliacao(); return; }
+      if(!e){ editingExtratoId=null; lancOrigem="extrato"; renderConciliacao(); return; }
       const novoValor=entrada?valor:-valor;
       const mudou=Math.round(e.value*100)!==Math.round(novoValor*100);
       if(e.conferido&&mudou&&!confirm(
@@ -1218,7 +1210,7 @@ Continuar?`)) return;
       const banco=db.bancos.find(b=>b.id===$("#lbBanco").value);
       e.bancoId=banco?banco.id:null; e.bancoNome=banco?banco.nome:"";
       if(e.conferido&&mudou){ e.conferido=false; e.contaId=null; }
-      editingExtratoId=null; showLancamento=false;
+      editingExtratoId=null; lancOrigem="extrato";   // formulário limpo, continua aberto
       save(); renderConciliacao();
       toast(mudou?"Item do extrato atualizado. Confira de novo nos pendentes.":"Item do extrato atualizado. ✓");
       return;
@@ -1228,7 +1220,7 @@ Continuar?`)) return;
       db.extrato.push({id:Math.random().toString(36).slice(2,9),desc,
         value:entrada?valor:-valor,date:data,contaId:null,conferido:false,
         origem:"manual",bancoId:banco?banco.id:null,bancoNome:banco?banco.nome:""});
-      showLancamento=false; save(); renderConciliacao();
+      lancOrigem="extrato"; save(); renderConciliacao();   // limpo e aberto para o próximo
       toast("Item do extrato lançado. ✓");
     }else{
       const who=$("#lbWho").value.trim()||desc;
@@ -1236,19 +1228,15 @@ Continuar?`)) return;
       db.contas.push({id:Math.random().toString(36).slice(2,9),tipo:entrada?"in":"out",
         who,desc,value:valor,due:data,cat:$("#lbCat").value,owner:currentUser.id,
         paid:baixa?data:null,phone:""});
-      showLancamento=false; save(); renderNav(); renderConciliacao();
+      lancOrigem="extrato"; save(); renderNav(); renderConciliacao();   // limpo e aberto
       toast(baixa?"Lançamento manual baixado — já está nos lançamentos do sistema. ✓"
                  :"Conta lançada em Contas. Ao dar baixa, aparece nos lançamentos do sistema. ✓");
     }
   };
 
-  /* cadastro de bancos */
-  if($("#btnNovoBanco")) $("#btnNovoBanco").onclick=()=>{
-    editingBancoId=null; showBancoForm=true; renderConciliacao();
-    $("#bancoForm")?.scrollIntoView({behavior:"smooth",block:"start"});
-  };
+  /* cadastro de bancos: formulário sempre aberto; Editar preenche ele */
   root.querySelectorAll("[data-editar-banco]").forEach(b=>b.onclick=()=>{
-    editingBancoId=b.dataset.editarBanco; showBancoForm=true; renderConciliacao();
+    editingBancoId=b.dataset.editarBanco; renderConciliacao();
     $("#bancoForm")?.scrollIntoView({behavior:"smooth",block:"start"});
   });
   root.querySelectorAll("[data-excluir-banco]").forEach(b=>b.onclick=()=>{
@@ -1261,11 +1249,11 @@ Continuar?`)) return;
 ${ligados} item(ns) do extrato estão ligados a ele: os itens ficam, só perdem o vínculo com o cadastro.`:""))) return;
     db.extrato.forEach(e=>{ if(e.bancoId===banco.id){ e.bancoNome=banco.nome; e.bancoId=null; } });
     db.bancos=db.bancos.filter(x=>x.id!==banco.id);
-    if(editingBancoId===banco.id){ editingBancoId=null; showBancoForm=false; }
+    if(editingBancoId===banco.id){ editingBancoId=null; }
     save(); renderConciliacao(); toast("Banco/conta excluído.");
   });
   if($("#btnCancelarBanco")) $("#btnCancelarBanco").onclick=()=>{
-    showBancoForm=false; editingBancoId=null; renderConciliacao();
+    editingBancoId=null; renderConciliacao();   // limpa e continua aberto
   };
   if($("#bancoForm")) $("#bancoForm").onsubmit=ev=>{
     ev.preventDefault();
@@ -1279,7 +1267,7 @@ ${ligados} item(ns) do extrato estão ligados a ele: os itens ficam, só perdem 
       db.bancos.push({id:Math.random().toString(36).slice(2,9),...dados});
       toast("Banco/conta cadastrado. ✓");
     }
-    editingBancoId=null; showBancoForm=false;
+    editingBancoId=null;   // formulário limpo, continua aberto
     save(); renderConciliacao();
   };
 
