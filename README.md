@@ -23,15 +23,20 @@ Sistema de gestão financeira para **empresas médias**. Preço de lançamento: 
 - **Fluxo de caixa** — saldo hoje, saldo previsto em 30 dias, gráfico semana a semana e
   previsão dia a dia com saldo acumulado. Cada linha do dia a dia tem **Editar/Excluir conta**
   (altera a conta de origem em Contas e a previsão recalcula).
-- **Conciliação bancária** — linhas do extrato casadas com as contas baixadas pelo valor;
-  botão "Conferido, é essa" e progresso do mês conferido. **Importar extrato OFX**: o arquivo
-  `.ofx` exportado do banco é lido no próprio aparelho (não sai dele), com prévia selecionável
-  (data, descrição, valor, entrada/saída), duplicados marcados e desmarcados (mesmo FITID ou
-  mesma data+valor+descrição) e sugestão de par com as contas baixadas logo após importar.
-  O extrato de exemplo e a conferência manual continuam iguais. Linha do extrato é registro
-  do banco: **não se edita** na conciliação (a tela mostra a origem); dá para **remover a
-  linha** (pendente ou já conferida, com confirmação), **desfazer a conferência** e
-  **editar/excluir a conta** do par sugerido ou já conferido.
+- **Conciliação bancária** — mesmo padrão do ContemplaPro Caixa v2 (2026-12-18):
+  extrato do banco de um lado, **Lançamentos do sistema** (contas baixadas) do outro,
+  cartões compactos de uma linha com detalhe atrás de "Ver detalhes". Botão só
+  **✓ Conferido** sempre visível quando há par sugerido (mesmo valor e sentido); ao
+  conferir, o par sai dos pendentes e fica no histórico **Ver conferidos**, com
+  **Desfazer conferência**. **Editar/Excluir dos dois lados** (item do extrato e conta
+  do sistema; editar valor/tipo de item conferido desfaz a conferência com aviso).
+  Lançamento único no botão azul **Lançamento Bancário** (origem: item do extrato ou
+  manual a pagar/receber, com baixa opcional) e, abaixo, botão azul **Cadastro de
+  bancos** no mesmo modelo (contas com saldo informado, editar/excluir, nova conta).
+  Item sem par tem **+ Criar lançamento e conferir**. **Importar extrato OFX**: arquivo
+  `.ofx` do banco lido no próprio aparelho (não sai dele), prévia selecionável,
+  duplicados marcados e desmarcados (FITID ou data+valor+descrição), entra no banco
+  selecionado e já recebe sugestão de par.
 - **Relatórios** — entrou, saiu, sobrou (com % do que entrou), quem está devendo (com parte
   atrasada), melhores clientes, para onde foi o dinheiro (por categoria) e resumo do mês.
   São valores **calculados** das contas (não se editam no relatório): cada linha tem
@@ -54,8 +59,9 @@ Sistema de gestão financeira para **empresas médias**. Preço de lançamento: 
   avisa e desfaz a conferência junto.
 - **Editar/excluir em todo lançamento cadastrado** (regra de 2026-12-18): cartão/linha de
   conta em Início, Contas, Fluxo e Conciliação tem Editar (formulário preenchido) e Excluir
-  com confirmação explicando o efeito. Registro automático/derivado (linha do extrato,
-  relatório, previsão) não se edita direto: mostra a origem e leva à conta certa.
+  com confirmação explicando o efeito — na conciliação, dos dois lados (extrato e sistema)
+  e também no cadastro de bancos. Registro derivado (relatório, previsão) não se edita
+  direto: mostra a origem e leva à conta certa.
 - **Datas de exemplo são relativas a hoje** (atrasadas, hoje, futuras), então a demonstração
   está sempre "viva", em qualquer dia que for apresentada.
 - Essencial primeiro: detalhe atrás de "ver detalhes", nada duplicado, pouco texto.
