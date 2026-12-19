@@ -304,18 +304,22 @@ a{color:inherit;text-decoration:none}
 .demo-banner span{flex:1;min-width:220px}
 .demo-banner-btn{flex:none;background:#15803d;color:#fff!important;font-weight:700;font-size:13.5px;padding:9px 14px;border-radius:10px;text-decoration:none;white-space:nowrap}
 
+
+/* Padrão logo Tá ConferidoPro: Pro + check verdes */
+.tcp-pro{color:#00a85c;display:inline !important}
+.tcp-check{color:#17c964;font-weight:900;margin-left:1px;display:inline !important}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar">
-    <div class="brand"><div class="check">✓</div><div><b>Gestão Pro</b><small>Tá ConferidoPro</small></div></div>
+    <div class="brand"><div class="check">✓</div><div><b>Gestão Pro</b><small>Tá Conferido<span class="tcp-pro">Pro</span><span class="tcp-check" aria-hidden="true">✓</span></small></div></div>
     <nav class="nav" id="sideNav"></nav>
     <div class="side-foot"><b id="sideCompany"></b><br>Preço de lançamento<br>R$ 197–297/mês</div>
   </aside>
 
   <main class="main">
-    <div class="mobile-brand"><div class="check">✓</div><div><b>Gestão Pro</b><small>Tá ConferidoPro · Sistemas de Gestão</small></div></div>
+    <div class="mobile-brand"><div class="check">✓</div><div><b>Gestão Pro</b><small>Tá Conferido<span class="tcp-pro">Pro</span><span class="tcp-check" aria-hidden="true">✓</span> · Sistemas de Gestão</small></div></div>
     <div class="demo-banner" role="note"><span><b>Demonstração</b> com dados de exemplo, só neste aparelho e sem login. No plano pago: login da equipe, dados na nuvem e backup automático.</span><a class="demo-banner-btn" href="https://wa.me/5511952316451?text=Ol%C3%A1%21%20Vi%20a%20demonstra%C3%A7%C3%A3o%20do%20Gest%C3%A3o%20Pro%20e%20quero%20assinar%20o%20plano%20pago." target="_blank" rel="noopener">Assinar no WhatsApp</a></div>
     <div class="topbar">
       <h1 id="pageTitle">Início</h1>
@@ -1448,7 +1452,7 @@ function buildPrint(){
   $("#printArea").innerHTML=`
     <div class="pr-head">
       <div class="pr-check">✓</div>
-      <div><b>Gestão Pro</b><small>Tá ConferidoPro · Sistemas de Gestão</small></div>
+      <div><b>Gestão Pro</b><small>Tá Conferido<span class="tcp-pro">Pro</span><span class="tcp-check" aria-hidden="true">✓</span> · Sistemas de Gestão</small></div>
       <div class="pr-head-r"><b>Relatório do período</b>
         <small>${esc(db.company)} · ${esc(p.label)} (${fmtFull(p.ini)} a ${fmtFull(p.fim)})</small>
         <small>Gerado em ${new Date().toLocaleString("pt-BR")} · demonstração com dados de exemplo</small></div>
