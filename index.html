@@ -306,8 +306,8 @@ a{color:inherit;text-decoration:none}
 
 
 /* Padrão logo Tá ConferidoPro: Pro + check verdes */
-.tcp-pro{color:#00a85c;display:inline !important}
-.tcp-check{color:#17c964;font-weight:900;margin-left:1px;display:inline !important}
+.tcp-pro{color:#00a85c !important;display:inline !important}
+.tcp-check{color:#17c964 !important;font-weight:900;margin-left:1px;display:inline !important}
 </style>
 </head>
 <body>
@@ -1495,7 +1495,7 @@ function buildPrint(){
           <td>${lc?esc(lc.who)+" — "+esc(lc.desc):"Conferido avulso"}</td>
           <td class="pr-r ${e.value>=0?"pr-in":"pr-out"}">${sinal(e.value)}</td></tr>`;
       }),"Nenhum item conferido no período.")}
-    <p class="pr-foot">Gestão Pro — Tá ConferidoPro · Relatório gerado na demonstração,
+    <p class="pr-foot">Gestão Pro — Tá Conferido<span class="tcp-pro">Pro</span><span class="tcp-check" aria-hidden="true">✓</span> · Relatório gerado na demonstração,
       com os dados salvos neste aparelho. Valores calculados das contas e do extrato.</p>`;
 }
 function printRel(){
