@@ -1,5 +1,5 @@
-const CACHE = "gestao-pro-v12-email-contato";
-const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE = "gestao-pro-v14-assistente-ia-modelo";
+const FILES = ["./", "index.html", "assistente-ia-demo.css", "assistente-ia-demo.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

@@ -309,6 +309,7 @@ a{color:inherit;text-decoration:none}
 .tcp-pro{color:#00a85c !important;display:inline !important}
 .tcp-check{color:#17c964 !important;font-weight:900;margin-left:1px;display:inline !important}
 </style>
+<link rel="stylesheet" href="assistente-ia-demo.css">
 </head>
 <body>
 <div class="app">
@@ -1767,5 +1768,75 @@ go("inicio");
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
+<script>window.TCP_IA_DEMO = {
+ "slug": "gestao-pro",
+ "intro": "Ajuda no sistema todo: contas a pagar e receber, caixa, conciliação e equipe. É apoio à decisão — confira antes de cobrar ou enviar qualquer mensagem.",
+ "exemploLembrete": "me lembra amanhã às 9h de cobrar o cliente atrasado",
+ "exemploPergunta": "o que vence esta semana?",
+ "focos": [
+  {
+   "id": "resumo",
+   "label": "Resumo do dia",
+   "resumo": "Retrato de exemplo: R$ 2.450,00 vencidos a receber, 1 conta a pagar amanhã e caixa positivo nos próximos 7 dias.",
+   "alertas": [
+    "3 contas a receber vencidas somando R$ 2.450,00 (exemplo).",
+    "1 conta a pagar vence amanhã."
+   ],
+   "acoes": [
+    "Cobrar primeiro o título vencido de maior valor.",
+    "Programar o pagamento de amanhã para não pagar juros."
+   ],
+   "lembretes": [
+    "Conferir o extrato da semana na conciliação."
+   ]
+  },
+  {
+   "id": "contas",
+   "label": "Contas e caixa",
+   "resumo": "Exemplo: o fluxo dos próximos 7 dias fecha positivo, mas concentrado em 2 recebimentos grandes.",
+   "alertas": [
+    "Se um dos recebimentos atrasar, o caixa aperta na sexta."
+   ],
+   "acoes": [
+    "Antecipar a cobrança dos 2 recebimentos grandes.",
+    "Segurar gastos não urgentes até entrarem."
+   ],
+   "lembretes": [
+    "Revisar contas a pagar fixas do mês."
+   ]
+  },
+  {
+   "id": "conciliacao",
+   "label": "Conciliação",
+   "resumo": "Exemplo: quase tudo conciliado; restam 2 lançamentos do extrato sem par no sistema.",
+   "alertas": [
+    "2 lançamentos não conciliados somando R$ 610,00 (exemplo)."
+   ],
+   "acoes": [
+    "Identificar os 2 lançamentos e lançar ou baixar.",
+    "Importar o OFX novo no fim da semana."
+   ],
+   "lembretes": [
+    "Fechar a conciliação antes do relatório do mês."
+   ]
+  },
+  {
+   "id": "cobranca",
+   "label": "Cobrança sugerida",
+   "resumo": "Exemplo: priorize o cliente com título vencido há mais tempo e histórico bom — mensagem firme e educada.",
+   "alertas": [
+    "1 título vencido há mais de 10 dias."
+   ],
+   "acoes": [
+    "Enviar a mensagem abaixo, conferir e mandar um a um."
+   ],
+   "lembretes": [
+    "Sem resposta em 2 dias, ligar para o financeiro do cliente."
+   ],
+   "cobranca": "Olá! Tudo bem? O título de R$ 1.250,00 venceu e ainda consta em aberto aqui. Consegue regularizar hoje? Se já pagou, me manda o comprovante que baixo na hora. Obrigado!"
+  }
+ ]
+};</script>
+<script src="assistente-ia-demo.js"></script>
 </body>
 </html>
