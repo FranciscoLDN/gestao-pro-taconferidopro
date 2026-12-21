@@ -1,6 +1,7 @@
 # Gestão Pro — Tá ConferidoPro (modelo base)
 
-Sistema de gestão financeira para **empresas médias**. Preço de lançamento: **R$ 197–297/mês**.
+Sistema de gestão financeira para **empresas médias**. Preço de lançamento: **R$ 229–329/mês**, com **Analisar IA PRO completa incluída**
+(limite mensal simples; na demonstração, IA é exemplo de modelo).
 
 > **O que é este pacote:** modelo base demonstrável e funcional no navegador, com dados de
 > exemplo realistas (Vale Verde Distribuidora), para apresentação a clientes/investidor e
