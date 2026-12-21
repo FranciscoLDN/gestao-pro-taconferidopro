@@ -1,4 +1,4 @@
-const CACHE = "gestao-pro-v17-ia-executar-pendencias";
+const CACHE = "gestao-pro-v19-ia-pergunta-navega-telas";
 const FILES = ["./", "index.html", "assistente-ia-demo.css", "assistente-ia-demo.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
