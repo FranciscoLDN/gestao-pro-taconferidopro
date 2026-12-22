@@ -156,8 +156,11 @@
 }
 
 /* Botão da IA acima do menu inferior no celular (menu: 62px medidos):
-   nunca cobre as opções de baixo. */
+   nunca cobre as opções de baixo. O botão verde "+" (nova conta) fica
+   acima do botão da IA, sem um cobrir o outro. */
+.fab{bottom:calc(82px + env(safe-area-inset-bottom,0px))}
 @media(max-width:860px){
   .tcp-ia-botao{bottom:calc(74px + env(safe-area-inset-bottom,0px));right:.8rem}
-  body:has(.tcp-ia-botao) main.main{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+  .fab{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+  body:has(.tcp-ia-botao) main.main{padding-bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 }
