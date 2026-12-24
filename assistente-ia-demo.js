@@ -17,6 +17,10 @@
    Nada é criado, salvo, cobrado ou enviado: quem preenche e salva é a
    pessoa, neste aparelho. Pergunta geral cai no exemplo de modelo honesto;
    pergunta sem tela reconhecida mostra atalhos do modelo.
+   Quando o produto fornece focosDinamicos/respostaDados (Gestão Pro v29),
+   os focos são montados do snapshot atual dos dados de exemplo da tela a
+   cada abertura/análise — editou/excluiu uma conta, a resposta muda junto;
+   o selo honesto de modelo permanece. Sem isso, valem os focos fixos.
    A configuração de cada produto vem de window.TCP_IA_DEMO (index.html). */
 (function () {
   "use strict";
@@ -32,25 +36,6 @@
      tipo, nome de exemplo, etapa de -> para, alerta tratado e texto final.
      Tudo fictício: nenhum cliente, valor ou número real é usado ou alterado. */
   var EFEITOS = {
-    "gestao-pro": {
-      resumo: [
-        { tipo: "Cliente", pendencia: "Título vencido de maior valor (exemplo), R$ 1.250,00", de: "A cobrar", para: "Cobrança preparada", alerta: 0, abrir: "cobranca",
-          mensagem: "Olá! Tudo bem? O título de R$ 1.250,00 venceu e ainda consta em aberto aqui. Consegue regularizar hoje? Se já pagou, me manda o comprovante que baixo na hora. Obrigado!" },
-        { tipo: "Tarefa", pendencia: "Conta a pagar de amanhã (exemplo)", de: "A programar", para: "Programada no modelo", alerta: 1, abrir: "contas-pagar" }
-      ],
-      contas: [
-        { tipo: "Cliente", pendencia: "2 recebimentos grandes da semana (exemplo)", de: "A cobrar", para: "Cobrança preparada", abrir: "contas-receber",
-          mensagem: "Olá! Tudo bem? Passando para confirmar o recebimento previsto para esta semana. Consegue me confirmar a data? Assim organizo o caixa aqui. Obrigado!" },
-        { tipo: "Tarefa", pendencia: "Gastos não urgentes da semana (exemplo)", de: "Pendente", para: "Concluído no modelo" }
-      ],
-      conciliacao: [
-        { tipo: "Alerta", pendencia: "2 lançamentos do extrato sem par, R$ 610,00 (exemplo)", de: "Não conciliado", para: "Conciliado no modelo", alerta: 0 },
-        { tipo: "Tarefa", pendencia: "Importar o OFX novo no fim da semana (exemplo)", de: "Pendente", para: "Agendado no modelo" }
-      ],
-      cobranca: [
-        { tipo: "Cliente", pendencia: "Título vencido há mais de 10 dias (exemplo)", de: "A cobrar", para: "Cobrança preparada", alerta: 0, abrir: "cobranca" }
-      ]
-    },
     "imobpro-imobiliaria": {
       resumo: [
         { tipo: "Lead", pendencia: "Lead novo do apartamento (exemplo)", de: "Novo", para: "Em contato (rodízio)", alerta: 0 },
@@ -72,7 +57,13 @@
       ]
     }
   };
-  var focoAtual = cfg.focos[0].id;
+  function focosAtuais() {
+    try {
+      var f = typeof cfg.focosDinamicos === "function" ? cfg.focosDinamicos() : cfg.focos;
+      return Array.isArray(f) && f.length ? f : cfg.focos;
+    } catch (e) { return cfg.focos; }
+  }
+  var focoAtual = focosAtuais()[0].id;
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -161,6 +152,7 @@
     try { localStorage.setItem(CHAVE_PEND, JSON.stringify(mapa)); } catch (e) {}
   }
   function efeitoDaAcao(foco, indice, texto) {
+    if (foco.efeitos && foco.efeitos[indice]) return foco.efeitos[indice];
     var porProduto = EFEITOS[cfg.slug] || {};
     var listaEfeitos = porProduto[foco.id] || [];
     return listaEfeitos[indice] || {
@@ -540,9 +532,16 @@
       "<strong>incluído, completo</strong>: análises e perguntas complexas e do dia a dia " +
       "(data/hora, taxa atualizada com fonte e data, rota sugerida sem trânsito ao vivo), " +
       "comandos e navegação até as telas, lembrete, aviso de pendências e executar ações " +
-      "com a sua confirmação. Na demonstração é só exemplo de modelo; no plano pago, com " +
+      "com a sua confirmação. Na demonstração é só exemplo de modelo, lendo os dados de " +
+      "exemplo que estão na tela agora (editou, a resposta muda); no plano pago, com " +
       "os dados reais da empresa — o gerente vê a empresa e cada pessoa da equipe, só o seu.</div>";
     html += '<div class="tcp-ia-cards">';
+    if (pergunta && typeof cfg.respostaDados === "function") {
+      var dados = null;
+      try { dados = cfg.respostaDados(pergunta); } catch (e) { dados = null; }
+      if (dados && dados.linhas && dados.linhas.length)
+        html += cartao("destaque", dados.titulo || "Dos dados da tela (modelo)", lista(dados.linhas));
+    }
     html += exemploProHtml();
     html += navegacaoHtml(pergunta, modo === "livre");
     if (modo === "livre") return html + "</div>";
@@ -609,7 +608,7 @@
       '<span class="tcp-ia-check" aria-hidden="true">✓</span></span></div></div>' +
       '<button type="button" class="tcp-ia-fechar" id="tcp-ia-fechar">Fechar</button></div>' +
       '<div class="tcp-ia-focos" role="group" aria-label="Foco da análise do Analisar IA PRO">' +
-      cfg.focos.map(function (f) {
+      focosAtuais().map(function (f) {
         return '<button type="button" class="tcp-ia-foco' + (f.id === focoAtual ? " ativo" : "") +
           '" data-foco="' + esc(f.id) + '" aria-pressed="' + (f.id === focoAtual) + '">' +
           esc(f.label) + "</button>";
@@ -791,7 +790,8 @@
         fundo.querySelector("#tcp-ia-analisar-pro").click();
     });
     function mostrarResultado(modo) {
-      var foco = cfg.focos.filter(function (f) { return f.id === focoAtual; })[0] || cfg.focos[0];
+      var focos = focosAtuais();
+      var foco = focos.filter(function (f) { return f.id === focoAtual; })[0] || focos[0];
       var alvo = fundo.querySelector("#tcp-ia-resultado");
       perguntaAtual = fundo.querySelector("#tcp-ia-pergunta").value.trim();
       alvo.innerHTML = resultadoHtml(foco, perguntaAtual, modo);
@@ -832,9 +832,10 @@
           texto: l.titulo + " — " + fmtData(quando)
         };
       });
-    var resumo = cfg.focos.filter(function (f) { return f.id === "resumo"; })[0] || cfg.focos[0];
+    var focos = focosAtuais();
+    var resumo = focos.filter(function (f) { return f.id === "resumo"; })[0] || focos[0];
     var tratados = {};
-    cfg.focos.forEach(function (foco) {
+    focos.forEach(function (foco) {
       /* Só Resumo e Cobrança tratam os alertas do Resumo; os índices de
          alerta dos outros focos são de outros assuntos. */
       if (foco.id !== "resumo" && foco.id !== "cobranca") return;

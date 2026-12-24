@@ -1,4 +1,4 @@
-const CACHE = "gestao-pro-v28-fase1-decisoes";
+const CACHE = "gestao-pro-v29-ia-dados-da-tela";
 const FILES = ["./", "index.html", "assistente-ia-demo.css", "assistente-ia-demo.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

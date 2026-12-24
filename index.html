@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gestão Pro — Tá ConferidoPro</title>
 <meta name="theme-color" content="#0b1f3a">
-<meta name="versao" content="gestao-pro-v28">
+<meta name="versao" content="gestao-pro-v29">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -2015,78 +2015,344 @@ $("#ofxFile").addEventListener("change",e=>{
   handleOfxFile(file);
 });
 
+/* ================= Analisar IA PRO de modelo (v29) =================
+   Correção da auditoria 2026-12-24: a IA de modelo NÃO usa mais texto fixo
+   (antes citava valores vencidos que não batiam com a tela). Cada
+   abertura/análise monta o snapshot dos dados de exemplo que
+   estão na tela agora — mesmas contas visíveis para quem está usando
+   (funcionário só as dele), mesmas definições do Início/Fluxo/Conciliação.
+   Editou, excluiu ou deu baixa numa conta, a resposta muda junto. Continua
+   sendo modelo de demonstração (selo honesto no assistente): no plano pago,
+   a Analisar IA PRO lê os dados reais da empresa. */
+function snapshotIA(){
+  const cs=visibleContas();
+  const abertas=cs.filter(c=>!c.paid);
+  const soma=a=>a.reduce((t,c)=>t+c.value,0);
+  const porPrioridade=a=>[...a].sort((x,y)=>{
+    const px=x.promessa&&diffDays(x.promessa)<=0?1:0, py=y.promessa&&diffDays(y.promessa)<=0?1:0;
+    return py-px || x.due.localeCompare(y.due) || y.value-x.value;
+  });
+  const vencRec=porPrioridade(abertas.filter(c=>c.tipo==="in"&&diffDays(c.due)<0));
+  const vencPag=[...abertas.filter(c=>c.tipo==="out"&&diffDays(c.due)<0)]
+    .sort((a,b)=>a.due.localeCompare(b.due)||b.value-a.value);
+  const hojeRec=abertas.filter(c=>c.tipo==="in"&&diffDays(c.due)===0);
+  const hojePag=abertas.filter(c=>c.tipo==="out"&&diffDays(c.due)===0);
+  const prox7Rec=abertas.filter(c=>c.tipo==="in"&&diffDays(c.due)>=1&&diffDays(c.due)<=7)
+    .sort((a,b)=>a.due.localeCompare(b.due));
+  const prox7Pag=abertas.filter(c=>c.tipo==="out"&&diffDays(c.due)>=1&&diffDays(c.due)<=7)
+    .sort((a,b)=>a.due.localeCompare(b.due));
+  /* cliente parado = a receber vencida sem promessa futura (precisa de ação,
+     mesma regra da fila Decisões de hoje); com promessa futura, aguardando. */
+  const parados=vencRec.filter(c=>!(c.promessa&&diffDays(c.promessa)>0));
+  const aguardando=vencRec.filter(c=>c.promessa&&diffDays(c.promessa)>0);
+  const funcionario=currentUser.role==="Funcionário";
+  const saldoHoje=funcionario?null:db.balance+paidThisMonth("in")-paidThisMonth("out");
+  /* fluxo até +7 dias incluindo vencidas e hoje: mesma primeira faixa do Fluxo */
+  const entra7=soma(abertas.filter(c=>c.tipo==="in"&&diffDays(c.due)<=7));
+  const sai7=soma(abertas.filter(c=>c.tipo==="out"&&diffDays(c.due)<=7));
+  const pendExtrato=can("conciliacao")?db.extrato.filter(e=>!e.conferido):[];
+  const confExtrato=can("conciliacao")?db.extrato.filter(e=>e.conferido):[];
+  const comPar=pendExtrato.length?computeSuggestions(pendExtrato).size:0;
+  return {cs,abertas,soma,vencRec,vencPag,hojeRec,hojePag,prox7Rec,prox7Pag,
+    parados,aguardando,funcionario,saldoHoje,entra7,sai7,
+    saldo7:saldoHoje===null?null:saldoHoje+entra7-sai7,
+    pendExtrato,confExtrato,comPar};
+}
+const iaPlural=(n,um,muitos)=>n+" "+(n===1?um:muitos);
+const iaDiasAtraso=c=>{const d=-diffDays(c.due);return "vencida há "+d+(d===1?" dia":" dias");};
+function montarFocosIA(){
+  const s=snapshotIA(), soma=s.soma;
+  const maiorVencRec=[...s.vencRec].sort((a,b)=>b.value-a.value)[0];
+  const prioridade=s.vencRec[0]; /* promessa vencida, depois atraso/valor — fila */
+  const maiorVencPag=s.vencPag[0];
+  const maiorProxRec=[...s.prox7Rec].sort((a,b)=>b.value-a.value)[0];
+  const maiorProxPag=[...s.prox7Pag].sort((a,b)=>b.value-a.value)[0];
+
+  /* ---- Resumo do dia ---- */
+  const resumoPartes=[];
+  resumoPartes.push(s.vencRec.length
+    ? iaPlural(s.vencRec.length,"conta a receber vencida","contas a receber vencidas")+
+      " somando "+BRL(soma(s.vencRec))
+    : "nenhuma conta a receber vencida");
+  if(!s.funcionario) resumoPartes.push(s.vencPag.length
+    ? iaPlural(s.vencPag.length,"conta a pagar vencida","contas a pagar vencidas")+
+      " somando "+BRL(soma(s.vencPag))
+    : "nenhuma conta a pagar vencida");
+  if(s.hojeRec.length) resumoPartes.push("vence hoje "+BRL(soma(s.hojeRec))+" a receber ("+
+    s.hojeRec.map(c=>c.who).join(", ")+")");
+  if(s.hojePag.length) resumoPartes.push("vence hoje "+BRL(soma(s.hojePag))+" a pagar ("+
+    s.hojePag.map(c=>c.who).join(", ")+")");
+  if(s.saldoHoje!==null) resumoPartes.push("saldo em conta de "+BRL(s.saldoHoje)+
+    "; se tudo que vence até "+fmtD(addDays(7))+" entrar e sair como previsto, fecha em "+BRL(s.saldo7));
+  const alertasResumo=[];
+  if(s.vencRec.length) alertasResumo.push(
+    iaPlural(s.vencRec.length,"conta a receber vencida","contas a receber vencidas")+
+    " somando "+BRL(soma(s.vencRec))+" — maior: "+maiorVencRec.who+", "+BRL(maiorVencRec.value)+
+    " ("+iaDiasAtraso(maiorVencRec)+").");
+  if(s.parados.length) alertasResumo.push(
+    iaPlural(s.parados.length,"cliente parado","clientes parados")+
+    " (vencido sem promessa futura): "+s.parados.map(c=>c.who+" — "+BRL(c.value)+
+    (c.promessa&&diffDays(c.promessa)<=0?", promessa venceu em "+fmtD(c.promessa):"")).join("; ")+".");
+  if(s.aguardando.length) alertasResumo.push("Aguardando promessa: "+
+    s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+
+    " (não cobrar de novo antes da data).");
+  if(s.vencPag.length) alertasResumo.push(
+    iaPlural(s.vencPag.length,"conta a pagar vencida","contas a pagar vencidas")+
+    " somando "+BRL(soma(s.vencPag))+" — maior: "+maiorVencPag.who+", "+BRL(maiorVencPag.value)+
+    " ("+iaDiasAtraso(maiorVencPag)+").");
+  if(!alertasResumo.length) alertasResumo.push("Nada vencido agora nos dados de exemplo da tela.");
+  const acoesResumo=[], efeitosResumo=[];
+  if(prioridade){
+    acoesResumo.push("Cobrar primeiro "+prioridade.who+" — "+BRL(prioridade.value)+
+      " ("+iaDiasAtraso(prioridade)+
+      (prioridade.promessa&&diffDays(prioridade.promessa)<=0?", promessa vencida":"")+
+      "), mensagem pronta um a um.");
+    efeitosResumo.push({tipo:"Cliente",
+      pendencia:prioridade.who+" — "+BRL(prioridade.value)+" a receber ("+iaDiasAtraso(prioridade)+")",
+      de:"A cobrar",para:"Cobrança preparada",alerta:0,abrir:"cobranca",
+      mensagem:textoCobranca(prioridade)});
+  } else if(maiorProxRec){
+    acoesResumo.push("Confirmar o próximo recebimento: "+maiorProxRec.who+" — "+
+      BRL(maiorProxRec.value)+" em "+fmtD(maiorProxRec.due)+".");
+    efeitosResumo.push({tipo:"Cliente",
+      pendencia:maiorProxRec.who+" — "+BRL(maiorProxRec.value)+" em "+fmtD(maiorProxRec.due),
+      de:"A confirmar",para:"Confirmação preparada",abrir:"contas-receber",
+      mensagem:textoCobranca(maiorProxRec)});
+  }
+  if(maiorVencPag){
+    acoesResumo.push("Programar o pagamento vencido de "+maiorVencPag.who+" — "+
+      BRL(maiorVencPag.value)+" ("+iaDiasAtraso(maiorVencPag)+") para não pagar juros.");
+    efeitosResumo.push({tipo:"Tarefa",
+      pendencia:maiorVencPag.who+" — "+BRL(maiorVencPag.value)+" a pagar ("+iaDiasAtraso(maiorVencPag)+")",
+      de:"A programar",para:"Programada no modelo",
+      alerta:alertasResumo.findIndex(a=>a.includes("a pagar vencida")),abrir:"contas-pagar"});
+  } else if(maiorProxPag){
+    acoesResumo.push("Programar o próximo pagamento: "+maiorProxPag.who+" — "+
+      BRL(maiorProxPag.value)+" em "+fmtD(maiorProxPag.due)+".");
+    efeitosResumo.push({tipo:"Tarefa",
+      pendencia:maiorProxPag.who+" — "+BRL(maiorProxPag.value)+" a pagar em "+fmtD(maiorProxPag.due),
+      de:"A programar",para:"Programada no modelo",abrir:"contas-pagar"});
+  }
+  if(!acoesResumo.length){
+    acoesResumo.push("Revisar as contas abertas — nada vencido nem vencendo nos próximos 7 dias.");
+    efeitosResumo.push({tipo:"Tarefa",pendencia:"Contas abertas da tela",de:"Pendente",para:"Concluído no modelo"});
+  }
+
+  /* ---- Contas e caixa ---- */
+  const focoContas=s.funcionario?{
+    id:"contas",label:"Contas e caixa",
+    resumo:"Foto da tela agora (seus clientes): "+BRL(soma(s.vencRec))+" vencidos a receber, "+
+      BRL(soma(s.hojeRec))+" vencendo hoje e "+BRL(soma(s.prox7Rec))+
+      " a vencer nos próximos 7 dias. Caixa da empresa não aparece no seu acesso.",
+    alertas:[s.parados.length
+      ? iaPlural(s.parados.length,"cliente parado","clientes parados")+": "+
+        s.parados.map(c=>c.who+" — "+BRL(c.value)).join("; ")+"."
+      : "Nenhum cliente seu parado agora."],
+    acoes:acoesResumo.slice(0,1),efeitos:efeitosResumo.slice(0,1),
+    lembretes:["Conferir as contas a receber abertas antes de fechar o dia."]
+  }:{
+    id:"contas",label:"Contas e caixa",
+    resumo:"Foto da tela agora: até "+fmtD(addDays(7))+" (incluindo vencidas e hoje) entram "+
+      BRL(s.entra7)+" e saem "+BRL(s.sai7)+"; saldo de "+BRL(s.saldoHoje)+
+      " fecharia em "+BRL(s.saldo7)+" se tudo vencer como previsto.",
+    alertas:[
+      s.prox7Rec.length
+        ? iaPlural(s.prox7Rec.length,"recebimento a vencer","recebimentos a vencer")+
+          " nos próximos 7 dias somando "+BRL(soma(s.prox7Rec))+" — maior: "+maiorProxRec.who+
+          ", "+BRL(maiorProxRec.value)+" em "+fmtD(maiorProxRec.due)+"."
+        : "Nenhum recebimento a vencer nos próximos 7 dias.",
+      s.prox7Pag.length
+        ? iaPlural(s.prox7Pag.length,"pagamento a vencer","pagamentos a vencer")+
+          " nos próximos 7 dias somando "+BRL(soma(s.prox7Pag))+" — maior: "+maiorProxPag.who+
+          ", "+BRL(maiorProxPag.value)+" em "+fmtD(maiorProxPag.due)+"."
+        : "Nenhum pagamento a vencer nos próximos 7 dias."
+    ],
+    acoes:[
+      maiorProxRec
+        ? "Confirmar o recebimento de "+maiorProxRec.who+" — "+BRL(maiorProxRec.value)+
+          " em "+fmtD(maiorProxRec.due)+" para o caixa não apertar."
+        : "Cobrar as contas a receber vencidas antes de contar com elas no caixa.",
+      maiorProxPag
+        ? "Programar "+maiorProxPag.who+" — "+BRL(maiorProxPag.value)+" em "+fmtD(maiorProxPag.due)+"."
+        : "Segurar gastos não urgentes até os recebimentos entrarem."
+    ],
+    efeitos:[
+      maiorProxRec
+        ? {tipo:"Cliente",pendencia:maiorProxRec.who+" — "+BRL(maiorProxRec.value)+
+            " em "+fmtD(maiorProxRec.due),de:"A confirmar",para:"Cobrança preparada",
+            abrir:"contas-receber",mensagem:textoCobranca(maiorProxRec)}
+        : {tipo:"Cliente",pendencia:iaPlural(s.vencRec.length,"conta vencida","contas vencidas")+
+            " somando "+BRL(soma(s.vencRec)),de:"A cobrar",para:"Cobrança preparada",abrir:"cobranca",
+            mensagem:prioridade?textoCobranca(prioridade):""},
+      maiorProxPag
+        ? {tipo:"Tarefa",pendencia:maiorProxPag.who+" — "+BRL(maiorProxPag.value)+
+            " a pagar em "+fmtD(maiorProxPag.due),de:"A programar",para:"Programada no modelo",
+            abrir:"contas-pagar"}
+        : {tipo:"Tarefa",pendencia:"Gastos não urgentes da semana",de:"Pendente",para:"Concluído no modelo"}
+    ],
+    lembretes:["Revisar contas a pagar fixas do mês."]
+  };
+
+  /* ---- Conciliação ---- */
+  const maiorPend=[...s.pendExtrato].sort((a,b)=>Math.abs(b.value)-Math.abs(a.value))[0];
+  const somaPend=s.pendExtrato.reduce((t,e)=>t+Math.abs(e.value),0);
+  const focoConciliacao=!can("conciliacao")?{
+    id:"conciliacao",label:"Conciliação",
+    resumo:"Conciliação não faz parte do seu acesso nesta demonstração — você vê as suas contas a receber.",
+    alertas:["Peça ao dono/financeiro para conferir o extrato."],
+    acoes:[acoesResumo[0]],efeitos:[efeitosResumo[0]],
+    lembretes:["Avisar o financeiro se um cliente seu pagar."]
+  }:{
+    id:"conciliacao",label:"Conciliação",
+    resumo:s.pendExtrato.length
+      ? "Foto da tela agora: "+iaPlural(s.pendExtrato.length,"lançamento do extrato sem conferir",
+          "lançamentos do extrato sem conferir")+" somando "+BRL(somaPend)+
+        (s.comPar?" ("+s.comPar+" já com par sugerido no sistema)":"")+
+        "; "+s.confExtrato.length+" já conferido(s)."
+      : "Foto da tela agora: extrato todo conferido ("+s.confExtrato.length+" lançamento(s)).",
+    alertas:[s.pendExtrato.length
+      ? iaPlural(s.pendExtrato.length,"lançamento não conciliado","lançamentos não conciliados")+
+        " somando "+BRL(somaPend)+" — maior: "+maiorPend.desc+", "+BRL(Math.abs(maiorPend.value))+
+        " em "+fmtD(maiorPend.date)+"."
+      : "Nenhum lançamento do extrato pendente agora."],
+    acoes:[
+      s.pendExtrato.length
+        ? "Conferir os "+s.pendExtrato.length+" lançamentos pendentes, começando pelo maior: "+
+          BRL(Math.abs(maiorPend.value))+" ("+maiorPend.desc+")."
+        : "Importar o OFX novo no fim da semana para manter a conciliação em dia.",
+      "Fechar a conciliação antes do relatório do mês."
+    ],
+    efeitos:[
+      {tipo:"Alerta",
+       pendencia:s.pendExtrato.length
+         ? iaPlural(s.pendExtrato.length,"lançamento do extrato sem conferir",
+             "lançamentos do extrato sem conferir")+", "+BRL(somaPend)
+         : "Extrato conferido",
+       de:s.pendExtrato.length?"Não conciliado":"Conferido",para:"Conciliado no modelo",
+       alerta:0,abrir:"conciliacao"},
+      {tipo:"Tarefa",pendencia:"Fechar a conciliação do mês",de:"Pendente",para:"Agendado no modelo"}
+    ],
+    lembretes:["Importar o OFX novo no fim da semana."]
+  };
+
+  /* ---- Cobrança sugerida ---- */
+  const alvoCobranca=prioridade||s.hojeRec[0]||maiorProxRec;
+  const focoCobranca={
+    id:"cobranca",label:"Cobrança sugerida",
+    resumo:prioridade
+      ? "Prioridade da tela agora: "+prioridade.who+" — "+BRL(prioridade.value)+", "+
+        iaDiasAtraso(prioridade)+
+        (prioridade.promessa&&diffDays(prioridade.promessa)<=0
+          ?" e a promessa de "+fmtD(prioridade.promessa)+" venceu":"")+
+        ". Mensagem firme e educada, um a um."
+      : alvoCobranca
+        ? "Nada vencido agora. Próximo a lembrar: "+alvoCobranca.who+" — "+BRL(alvoCobranca.value)+
+          (diffDays(alvoCobranca.due)===0?", vence hoje.":", vence em "+fmtD(alvoCobranca.due)+".")
+        : "Nenhuma conta a receber aberta agora nos dados de exemplo da tela.",
+    alertas:[
+      s.parados.length
+        ? iaPlural(s.parados.length,"cliente parado","clientes parados")+": "+
+          s.parados.map(c=>c.who+" — "+BRL(c.value)+" ("+iaDiasAtraso(c)+")").join("; ")+"."
+        : "Nenhum cliente parado (vencido sem promessa futura) agora.",
+      ...(s.aguardando.length?["Aguardando promessa: "+
+        s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+"."]:[])
+    ],
+    acoes:[alvoCobranca
+      ? "Enviar a mensagem abaixo para "+alvoCobranca.who+" ("+BRL(alvoCobranca.value)+
+        "), conferir e mandar um a um."
+      : "Revisar as contas a receber abertas."],
+    efeitos:[{tipo:"Cliente",
+      pendencia:alvoCobranca?alvoCobranca.who+" — "+BRL(alvoCobranca.value)+
+        (diffDays(alvoCobranca.due)<0?" ("+iaDiasAtraso(alvoCobranca)+")"
+          :" (vence "+fmtD(alvoCobranca.due)+")"):"Contas a receber",
+      de:"A cobrar",para:"Cobrança preparada",alerta:0,abrir:"cobranca",
+      mensagem:alvoCobranca?textoCobranca(alvoCobranca):""}],
+    lembretes:["Sem resposta em 2 dias, ligar para o financeiro do cliente."],
+    cobranca:alvoCobranca?textoCobranca(alvoCobranca):""
+  };
+
+  return [
+    {id:"resumo",label:"Resumo do dia",
+     resumo:"Foto da tela agora (dados de exemplo): "+resumoPartes.join("; ")+".",
+     alertas:alertasResumo,acoes:acoesResumo,efeitos:efeitosResumo,
+     lembretes:["Conferir o extrato da semana na conciliação."]},
+    focoContas,focoConciliacao,focoCobranca
+  ];
+}
+/* Pergunta livre sobre os dados da tela: responde do mesmo snapshot. */
+function responderPerguntaDadosIA(pergunta){
+  const t=String(pergunta||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(!/vencid|atrasad|a vencer|vence|semana|parad|cliente|a receber|a pagar|caixa|saldo|concilia|extrato|promessa/.test(t))
+    return null;
+  const s=snapshotIA(), soma=s.soma, linhas=[];
+  if(/vencid|atrasad|parad|cliente|promessa|a receber/.test(t)){
+    linhas.push(s.vencRec.length
+      ? "A receber vencidas: "+iaPlural(s.vencRec.length,"conta","contas")+" somando "+
+        BRL(soma(s.vencRec))+" — "+s.vencRec.map(c=>c.who+" "+BRL(c.value)+
+        " ("+iaDiasAtraso(c)+")").join("; ")+"."
+      : "Nenhuma conta a receber vencida agora.");
+    linhas.push(s.parados.length
+      ? "Clientes parados (vencidos sem promessa futura): "+
+        s.parados.map(c=>c.who+" — "+BRL(c.value)).join("; ")+"."
+      : "Nenhum cliente parado agora.");
+    if(s.aguardando.length) linhas.push("Aguardando promessa: "+
+      s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+".");
+  }
+  if(/a vencer|vence|semana|a receber/.test(t)){
+    linhas.push("Vence hoje a receber: "+(s.hojeRec.length
+      ? BRL(soma(s.hojeRec))+" ("+s.hojeRec.map(c=>c.who+" "+BRL(c.value)).join("; ")+")"
+      : "nada")+".");
+    linhas.push("A vencer nos próximos 7 dias a receber: "+(s.prox7Rec.length
+      ? iaPlural(s.prox7Rec.length,"conta","contas")+" somando "+BRL(soma(s.prox7Rec))+
+        " — "+s.prox7Rec.map(c=>c.who+" "+BRL(c.value)+" em "+fmtD(c.due)).join("; ")
+      : "nenhuma")+".");
+  }
+  if(/a pagar|vence|semana/.test(t)&&!s.funcionario){
+    linhas.push(s.vencPag.length
+      ? "A pagar vencidas: "+iaPlural(s.vencPag.length,"conta","contas")+" somando "+
+        BRL(soma(s.vencPag))+" — "+s.vencPag.map(c=>c.who+" "+BRL(c.value)+
+        " ("+iaDiasAtraso(c)+")").join("; ")+"."
+      : "Nenhuma conta a pagar vencida agora.");
+    linhas.push("A pagar nos próximos 7 dias: "+(s.prox7Pag.length
+      ? iaPlural(s.prox7Pag.length,"conta","contas")+" somando "+BRL(soma(s.prox7Pag))+
+        " — "+s.prox7Pag.map(c=>c.who+" "+BRL(c.value)+" em "+fmtD(c.due)).join("; ")
+      : "nenhuma")+".");
+  }
+  if(/caixa|saldo/.test(t))
+    linhas.push(s.saldoHoje===null
+      ? "Caixa da empresa não aparece no seu acesso; suas contas a receber abertas somam "+
+        BRL(soma(s.abertas.filter(c=>c.tipo==="in")))+"."
+      : "Saldo em conta: "+BRL(s.saldoHoje)+". Até "+fmtD(addDays(7))+
+        " entram "+BRL(s.entra7)+" e saem "+BRL(s.sai7)+
+        " (incluindo vencidas e hoje); fecharia em "+BRL(s.saldo7)+
+        " se tudo vencer como previsto.");
+  if(/concilia|extrato/.test(t))
+    linhas.push(!can("conciliacao")
+      ? "Conciliação não faz parte do seu acesso nesta demonstração."
+      : s.pendExtrato.length
+        ? "Extrato sem conferir: "+iaPlural(s.pendExtrato.length,"lançamento","lançamentos")+
+          " somando "+BRL(s.pendExtrato.reduce((a,e)=>a+Math.abs(e.value),0))+
+          (s.comPar?" ("+s.comPar+" com par sugerido)":"")+"; "+
+          s.confExtrato.length+" já conferido(s)."
+        : "Extrato todo conferido ("+s.confExtrato.length+" lançamento(s)).");
+  if(!linhas.length) return null;
+  return {titulo:"Dos dados de exemplo da tela (modelo)",linhas};
+}
+
 go("inicio");
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 <script>window.TCP_IA_DEMO = {
- "slug": "gestao-pro",
- "intro": "Ajuda no sistema todo: contas a pagar e receber, caixa, conciliação e equipe. É apoio à decisão — confira antes de cobrar ou enviar qualquer mensagem.",
- "exemploLembrete": "me lembra amanhã às 9h de cobrar o cliente atrasado",
- "exemploPergunta": "o que vence esta semana?",
- "focos": [
-  {
-   "id": "resumo",
-   "label": "Resumo do dia",
-   "resumo": "Retrato de exemplo: R$ 2.450,00 vencidos a receber, 1 conta a pagar amanhã e caixa positivo nos próximos 7 dias.",
-   "alertas": [
-    "3 contas a receber vencidas somando R$ 2.450,00 (exemplo).",
-    "1 conta a pagar vence amanhã."
-   ],
-   "acoes": [
-    "Cobrar primeiro o título vencido de maior valor.",
-    "Programar o pagamento de amanhã para não pagar juros."
-   ],
-   "lembretes": [
-    "Conferir o extrato da semana na conciliação."
-   ]
-  },
-  {
-   "id": "contas",
-   "label": "Contas e caixa",
-   "resumo": "Exemplo: o fluxo dos próximos 7 dias fecha positivo, mas concentrado em 2 recebimentos grandes.",
-   "alertas": [
-    "Se um dos recebimentos atrasar, o caixa aperta na sexta."
-   ],
-   "acoes": [
-    "Antecipar a cobrança dos 2 recebimentos grandes.",
-    "Segurar gastos não urgentes até entrarem."
-   ],
-   "lembretes": [
-    "Revisar contas a pagar fixas do mês."
-   ]
-  },
-  {
-   "id": "conciliacao",
-   "label": "Conciliação",
-   "resumo": "Exemplo: quase tudo conciliado; restam 2 lançamentos do extrato sem par no sistema.",
-   "alertas": [
-    "2 lançamentos não conciliados somando R$ 610,00 (exemplo)."
-   ],
-   "acoes": [
-    "Identificar os 2 lançamentos e lançar ou baixar.",
-    "Importar o OFX novo no fim da semana."
-   ],
-   "lembretes": [
-    "Fechar a conciliação antes do relatório do mês."
-   ]
-  },
-  {
-   "id": "cobranca",
-   "label": "Cobrança sugerida",
-   "resumo": "Exemplo: priorize o cliente com título vencido há mais tempo e histórico bom — mensagem firme e educada.",
-   "alertas": [
-    "1 título vencido há mais de 10 dias."
-   ],
-   "acoes": [
-    "Enviar a mensagem abaixo, conferir e mandar um a um."
-   ],
-   "lembretes": [
-    "Sem resposta em 2 dias, ligar para o financeiro do cliente."
-   ],
-   "cobranca": "Olá! Tudo bem? O título de R$ 1.250,00 venceu e ainda consta em aberto aqui. Consegue regularizar hoje? Se já pagou, me manda o comprovante que baixo na hora. Obrigado!"
-  }
- ]
+ slug: "gestao-pro",
+ intro: "Ajuda no sistema todo: contas a pagar e receber, caixa, conciliação e equipe. Nesta demonstração, a IA de modelo lê os dados de exemplo que estão na tela agora — editou uma conta, a resposta muda. É apoio à decisão: confira antes de cobrar ou enviar qualquer mensagem.",
+ exemploLembrete: "me lembra amanhã às 9h de cobrar o cliente atrasado",
+ exemploPergunta: "o que vence esta semana?",
+ /* v29: sem texto fixo — focos montados do snapshot atual da tela a cada
+    abertura/análise (montarFocosIA); focos iniciais só para os rótulos. */
+ focos: montarFocosIA(),
+ focosDinamicos: montarFocosIA,
+ respostaDados: responderPerguntaDadosIA
 };</script>
 <script src="assistente-ia-demo.js"></script>
 </body>

@@ -114,4 +114,9 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
 - Próxima ação escrita em cada cartão; atalhos diretos (Contas, Conciliação, Fluxo, + Nova conta); funcionário só vê as contas dele na fila, sem conciliação.
 - **Memória da empresa** editável pelo dono/gerente em Equipe, transparente: chave Pix, assinatura e observações. A cobrança pronta já usa Pix/assinatura; no plano pago a Analisar IA PRO lê essa memória — não aprende sozinha nem guarda além do escrito.
 - Data local corrigida (antes UTC podia virar o dia). Preço R$ 229–329/mês e Analisar IA PRO completa (600 análises/mês no plano pago; na demonstração, modelo) preservados. Sem promessa de backup. Cache `gestao-pro-v28-fase1-decisoes`.
-- Teto da demonstração: dados só neste aparelho, IA de modelo que não lê os dados reais; fila e memória só rodam com o sistema aberto aqui.
+- Teto da demonstração: dados só neste aparelho; fila e memória só rodam com o sistema aberto aqui.
+
+## Correção auditoria 2026-12-24 (v29) — IA de modelo lê a tela
+- A Analisar IA PRO de modelo não usa mais texto fixo: cada abertura/análise monta o snapshot dos dados de exemplo que estão na tela agora (contas vencidas/a vencer, clientes parados sem promessa futura, aguardando promessa, caixa até 7 dias incluindo vencidas, conciliação do extrato), nas mesmas definições do Início/Fluxo/Conciliação e no escopo de quem está usando (funcionário só as contas dele, sem caixa/conciliação da empresa).
+- Editou, excluiu ou deu baixa numa conta, a resposta muda junto — inclusive pergunta livre sobre vencidas/a vencer/clientes parados/caixa/conciliação e a mensagem de cobrança sugerida (nome, valor, vencimento, Pix/assinatura da memória).
+- Selo honesto de modelo permanece: é demonstração com dados de exemplo; no plano pago, a Analisar IA PRO completa (600 análises/mês) lê os dados reais da empresa. Preço R$ 229–329/mês preservado. Cache `gestao-pro-v29-ia-dados-da-tela`.
