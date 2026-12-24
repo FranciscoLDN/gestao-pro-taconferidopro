@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gestão Pro — Tá ConferidoPro</title>
 <meta name="theme-color" content="#0b1f3a">
+<meta name="versao" content="gestao-pro-v28">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -305,6 +306,26 @@ a{color:inherit;text-decoration:none}
 .demo-banner-btn{flex:none;background:#15803d;color:#fff!important;font-weight:700;font-size:13.5px;padding:9px 14px;border-radius:10px;text-decoration:none;white-space:nowrap}
 
 
+
+/* Fase 1 (v28): fila "Decisões de hoje" — texto em cima, botões embaixo */
+.fila-card{border:1.5px solid #bbf7d0;background:linear-gradient(180deg,#f0fdf4,#fff 55%);margin-bottom:16px}
+.fila-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fila-head b{font-size:17px}
+.fila-atalhos{display:flex;gap:8px;flex-wrap:wrap;margin:11px 0 2px}
+.fila-item{border-top:1px solid var(--line);padding:13px 0 3px;margin-top:11px}
+.fila-item .titulo{font-weight:750;font-size:15.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fila-item .detalhe{color:var(--muted);font-size:13.5px;margin-top:4px;line-height:1.5}
+.fila-proxima{color:var(--green-d);font-weight:650;font-size:13.5px;margin-top:5px}
+.fila-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
+.fila-actions .btn{flex:1;min-width:96px;justify-content:center;padding:12px 10px}
+.tag.fila{background:var(--navy);color:#fff}
+.linklike{background:none;border:0;color:var(--navy2);font-weight:700;text-decoration:underline;padding:2px;font-size:13.5px}
+.row.destaque,.compact.destaque{outline:2.5px solid #f59e0b;background:#fffbeb}
+.sheet textarea{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:#fbfdff;min-height:110px;resize:vertical;font:inherit}
+.sheet .hint{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.55}
+.memoria textarea{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:#fbfdff;min-height:74px;resize:vertical;font:inherit}
+.memoria label{display:block;font-size:13px;font-weight:650;color:var(--muted);margin:13px 0 6px}
+
 /* Padrão logo Tá ConferidoPro: Pro + check verdes */
 .tcp-pro{color:#00a85c !important;display:inline !important}
 .tcp-check{color:#17c964 !important;font-weight:900;margin-left:1px;display:inline !important}
@@ -365,6 +386,9 @@ a{color:inherit;text-decoration:none}
     </form>
   </div>
 </div>
+<div class="overlay" id="filaOverlay">
+  <div class="sheet" role="dialog" aria-modal="true" id="filaSheet"></div>
+</div>
 <input type="file" id="ofxFile" accept=".ofx,application/x-ofx" hidden aria-label="Arquivo de extrato OFX">
 <div id="printArea" aria-hidden="true"></div>
 <div class="toast" id="toast"></div>
@@ -377,7 +401,7 @@ const KEY = "gestao-pro-v1";
 const $ = s => document.querySelector(s);
 const BRL = v => v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const today = () => { const d=new Date(); d.setHours(0,0,0,0); return d; };
-const iso = d => d.toISOString().slice(0,10);
+const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); // data LOCAL, nunca UTC
 const addDays = n => { const d=today(); d.setDate(d.getDate()+n); return iso(d); };
 const parseD = s => { const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); };
 const fmtD = s => parseD(s).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
@@ -414,8 +438,8 @@ function seed(){
     C("out","CPFL Energia","Energia elétrica",1180,addDays(-4),"Energia e água","financeiro",{paid:addDays(-4)}),
     C("out","Posto Rodovia","Combustível da frota",1640,addDays(-2),"Combustível","financeiro",{paid:addDays(-2)}),
     // abertas — atrasadas, hoje e futuras
-    C("in","Bar do Zé","Pedido 1040 — cerveja long neck",2740,addDays(-6),"Vendas","vendedor",{phone:"11987650055"}),
-    C("in","Mercado Bom Preço","Pedido 1043 — refrigerante",3910,addDays(-2),"Vendas","vendedor",{phone:"11987650011"}),
+    C("in","Bar do Zé","Pedido 1040 — cerveja long neck",2740,addDays(-6),"Vendas","vendedor",{phone:"11987650055",promessa:addDays(-1),tentativas:[addDays(-3)]}),
+    C("in","Mercado Bom Preço","Pedido 1043 — refrigerante",3910,addDays(-2),"Vendas","vendedor",{phone:"11987650011",promessa:addDays(2),tentativas:[addDays(-1)]}),
     C("in","Lanchonete Central","Pedido 1045 — sucos e água",1480,addDays(0),"Vendas","vendedor",{phone:"11987650066"}),
     C("in","Hotel Serra Azul","Pedido 1047 — vinhos",5280,addDays(3),"Vendas","dono",{phone:"11987650044"}),
     C("in","Restaurante Sabor & Arte","Pedido 1049 — bebidas",3120,addDays(6),"Vendas","dono",{phone:"11987650033"}),
@@ -436,7 +460,9 @@ function seed(){
   }));
   // dois já conferidos para mostrar o andamento
   extrato.slice(0,2).forEach(e=>{ e.conferido=true; e.contaId=contas.find(c=>c.paid&&Math.abs(e.value)===c.value)?.id||null; });
-  return {company:"Vale Verde Distribuidora", balance:18450, contas, extrato,
+  return {company:"Vale Verde Distribuidora", balance:18450, contas, extrato, adiados:{},
+    memoria:{chavePix:"financeiro@valeverde.exemplo",assinatura:"Equipe Vale Verde Distribuidora",
+      observacoes:"Cliente bom paga em até 7 dias. Cobrança sempre educada, sem desconto sem o dono aprovar."},
     bancos:[{id:"banco-exemplo",nome:"Banco Exemplo",agencia:"0001",conta:"12345-6",saldo:18450,ativo:true}]};
 }
 
@@ -446,6 +472,10 @@ if(!Array.isArray(db.extrato)) db.extrato=[];
 if(!Array.isArray(db.bancos)||!db.bancos.length)
   db.bancos=[{id:"banco-exemplo",nome:"Banco Exemplo",agencia:"0001",conta:"12345-6",saldo:db.balance||0,ativo:true}];
 db.extrato.forEach(e=>{ if(!e.bancoId){ e.bancoId=db.bancos[0].id; e.bancoNome=e.bancoNome||db.bancos[0].nome; } });
+/* Fase 1 (v28): campos novos sem apagar nada do que já estava salvo. */
+db.adiados=db.adiados||{};
+db.memoria=db.memoria||{chavePix:"",assinatura:"",observacoes:""};
+db.contas.forEach(c=>{ c.tentativas=c.tentativas||[]; if(c.promessa===undefined)c.promessa=""; });
 let currentUser = USERS[0];
 let view = "inicio";
 let contaFilter = "abertas";
@@ -514,16 +544,28 @@ function statusTag(c){
   if(d===0) return `<span class="tag today">Vence hoje</span>`;
   return `<span class="tag neutral">Vence ${fmtD(c.due)}</span>`;
 }
-function waLink(c){
-  const msg = `Olá, ${c.who}! Tudo bem? Passando para lembrar do valor de ${BRL(c.value)} `+
-    `(${c.desc.toLowerCase()}), com vencimento em ${fmtD(c.due)}. `+
-    `Se já pagou, desconsidere. Qualquer dúvida, estou à disposição. Obrigado!`;
+function textoCobranca(c){
+  const dias=-diffDays(c.due); // >0 atrasada
+  const pix=db.memoria&&db.memoria.chavePix?` Pode pagar no Pix: ${db.memoria.chavePix}.`:"";
+  const assinatura=db.memoria&&db.memoria.assinatura?`\n${db.memoria.assinatura}`:"";
+  let corpo;
+  if(c.promessa&&diffDays(c.promessa)<=0)
+    corpo=`Olá, ${c.who}! Tudo bem? Você tinha combinado de pagar ${BRL(c.value)} (${c.desc.toLowerCase()}) até ${fmtD(c.promessa)} e ainda consta em aberto aqui. Consegue regularizar hoje?${pix} Se já pagou, me manda o comprovante que confiro. Obrigado!`;
+  else if(dias>=10)
+    corpo=`Olá, ${c.who}! Tudo bem? O valor de ${BRL(c.value)} (${c.desc.toLowerCase()}), vencido em ${fmtD(c.due)}, segue em aberto há ${dias} dias. Consegue pagar hoje ou me dizer uma data certa?${pix} Obrigado!`;
+  else if(dias>0)
+    corpo=`Olá, ${c.who}! Tudo bem? Passando para lembrar do valor de ${BRL(c.value)} (${c.desc.toLowerCase()}), que venceu em ${fmtD(c.due)}. Se já pagou, desconsidere.${pix} Qualquer dúvida, estou à disposição. Obrigado!`;
+  else
+    corpo=`Olá, ${c.who}! Tudo bem? Passando para lembrar do valor de ${BRL(c.value)} (${c.desc.toLowerCase()}), com vencimento ${dias===0?"hoje":"em "+fmtD(c.due)}.${pix} Qualquer dúvida, estou à disposição. Obrigado!`;
+  return corpo+assinatura;
+}
+function waLink(c,texto){
   const num = (c.phone||"").replace(/\D/g,"");
-  return `https://wa.me/${num?("55"+num):""}?text=${encodeURIComponent(msg)}`;
+  return `https://wa.me/${num?("55"+num):""}?text=${encodeURIComponent(texto||textoCobranca(c))}`;
 }
 function contaRow(c){
   const owner = USERS.find(u=>u.id===c.owner);
-  return `<div class="row ${isLate(c)?"late":isToday(c)?"today":""} ${c.paid?"done":""}">
+  return `<div class="row ${isLate(c)?"late":isToday(c)?"today":""} ${c.paid?"done":""} ${destaqueContaId===c.id?"destaque":""}" id="conta-${c.id}">
     <div class="row-main">
       <div class="dir ${c.tipo}">${c.tipo==="in"?"↓":"↑"}</div>
       <div class="who"><b>${esc(c.who)}</b><small>${esc(c.desc)}</small></div>
@@ -532,7 +574,7 @@ function contaRow(c){
     <div class="row-actions">
       ${!c.paid?`<button class="btn small green" data-baixa="${c.id}">✓ Dar baixa</button>`:
                  `<button class="btn small ghost" data-desfazer="${c.id}">Desfazer baixa</button>`}
-      ${c.tipo==="in"&&!c.paid?`<a class="btn small wa" href="${waLink(c)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}
+      ${c.tipo==="in"&&!c.paid?`<a class="btn small wa" href="${waLink(c)}" target="_blank" rel="noopener" data-cobrar="${c.id}">Cobrar no WhatsApp</a>`:""}
       <button class="btn small ghost" data-editar="${c.id}">✎ Editar</button>
       <button class="btn small danger" data-excluir="${c.id}">Excluir</button>
       <button class="link-btn" data-detalhes="${c.id}">Ver detalhes</button>
@@ -541,14 +583,21 @@ function contaRow(c){
       <b>${c.tipo==="in"?"A receber de":"A pagar para"}:</b> ${esc(c.who)}<br>
       <b>Categoria:</b> ${esc(c.cat)} · <b>Vencimento:</b> ${fmtD(c.due)}/${c.due.slice(0,4)}<br>
       <b>Responsável:</b> ${owner?esc(owner.name):"—"}${c.paid?`<br><b>Baixa em:</b> ${fmtD(c.paid)}/${c.paid.slice(0,4)}`:""}
-      ${c.tipo==="in"&&!c.paid?`<br>A cobrança abre o WhatsApp com a mensagem pronta — você confere e envia, um cliente por vez.`:""}
+      ${c.promessa&&!c.paid?`<br><b>Promessa de pagamento:</b> ${fmtD(c.promessa)}/${c.promessa.slice(0,4)}${diffDays(c.promessa)<0?" (vencida)":""}`:""}
+      ${c.tentativas&&c.tentativas.length?`<br><b>Cobrança preparada:</b> ${c.tentativas.length}x, última em ${fmtD(c.tentativas[c.tentativas.length-1])} (envio manual no WhatsApp)`:""}
+      ${c.tipo==="in"&&!c.paid?`<br>A cobrança abre o WhatsApp com a mensagem pronta — você confere e envia, um cliente por vez. Abrir registra a tentativa, nunca marca como enviado nem como recebido.`:""}
     </div>
   </div>`;
 }
+let destaqueContaId="", destaqueExtratoId="";
 function bindRows(root){
+  root.querySelectorAll("[data-cobrar]").forEach(a=>a.onclick=()=>{
+    const c=db.contas.find(x=>x.id===a.dataset.cobrar);
+    if(c&&!(c.tentativas||[]).includes(iso(today()))){ c.tentativas=[...(c.tentativas||[]),iso(today())]; save(); }
+  });
   root.querySelectorAll("[data-baixa]").forEach(b=>b.onclick=()=>{
     const c=db.contas.find(x=>x.id===b.dataset.baixa); c.paid=iso(today()); save(); renderNav(); render();
-    toast(`Baixa feita: ${BRL(c.value)} — ${c.who}. ✓`);
+    toast(`Baixa feita: ${BRL(c.value)} — ${c.who}. ✓ Próxima ação: conferir com o extrato na Conciliação.`);
   });
   root.querySelectorAll("[data-desfazer]").forEach(b=>b.onclick=()=>{
     const c=db.contas.find(x=>x.id===b.dataset.desfazer);
@@ -590,6 +639,7 @@ function renderInicio(){
   const entrou=paidThisMonth("in"), saiu=paidThisMonth("out");
   const funcionario = currentUser.role==="Funcionário";
   $("#view-inicio").innerHTML = `
+    ${filaDecisoesHtml()}
     <div class="grid kpis6">
       ${funcionario?`
       <div class="card kpi"><small>A receber (meus clientes)</small><div class="val in">${BRL(openIn)}</div><div class="hint">${cs.filter(c=>!c.paid&&c.tipo==="in").length} contas abertas</div></div>
@@ -602,17 +652,197 @@ function renderInicio(){
       <div class="card kpi"><small>A receber</small><div class="val in">${BRL(openIn)}</div><div class="hint">${cs.filter(c=>!c.paid&&c.tipo==="in").length} contas abertas</div></div>
       <div class="card kpi"><small>A pagar</small><div class="val out">${BRL(openOut)}</div><div class="hint">${cs.filter(c=>!c.paid&&c.tipo==="out").length} contas abertas</div></div>
     </div>
-    ${late.length?`<h2 class="section-title">⚠ Atrasadas — cobrar hoje</h2>
-      <div class="rows">${sortContas(late).map(contaRow).join("")}</div>`:""}
-    ${dueToday.length?`<h2 class="section-title">Vencendo hoje</h2>
-      <div class="rows">${sortContas(dueToday).map(contaRow).join("")}</div>`:""}
-    ${!late.length&&!dueToday.length?`<div class="empty" style="margin-top:22px"><span class="big">✓</span>Nada atrasado nem vencendo hoje. Tá conferido!</div>`:""}
+
     <h2 class="section-title">Próximos vencimentos<span class="spacer"></span>
       <button class="btn small ghost" id="btnVerTodas">Ver todas as contas</button></h2>
     <div class="rows">${sortContas(cs.filter(c=>!c.paid&&diffDays(c.due)>0)).slice(0,4).map(contaRow).join("")||`<div class="empty">Nenhuma conta futura.</div>`}</div>`;
   $("#btnVerTodas").onclick=()=>goContas("abertas");
+  bindFila($("#view-inicio"));
   bindRows($("#view-inicio"));
 }
+
+
+/* ================= FILA "DECISÕES DE HOJE" (Fase 1, regra) =================
+   Uma fila só no Início, sem duplicar atrasadas/vencendo hoje em outra lista:
+   cobrança priorizada (promessa vencida, atraso e valor), a pagar atrasada,
+   vence hoje e conciliação com par sugerido. Aprovar / Editar / Ignorar
+   (lembrar amanhã). Aprovar NUNCA marca pago/recebido sozinho: cobrança abre
+   o WhatsApp manual um a um (registra tentativa/promessa) e pagar/receber
+   abre a conta destacada para a baixa manual que já existe. */
+function filaDecisoes(){
+  const hoje=iso(today());
+  Object.keys(db.adiados).forEach(k=>{ if(db.adiados[k]<=hoje) delete db.adiados[k]; });
+  const itens=[]; let aguardando=0;
+  visibleContas().filter(c=>!c.paid&&(isLate(c)||isToday(c))).forEach(c=>{
+    const dias=-diffDays(c.due);
+    const promessaVencida=c.promessa&&diffDays(c.promessa)<=0;
+    if(c.tipo==="in"&&c.promessa&&diffDays(c.promessa)>0){ aguardando++; return; }
+    if(c.tipo==="in"&&!promessaVencida&&dias>0&&(c.tentativas||[]).includes(hoje)){ aguardando++; return; }
+    const score=(promessaVencida?100000:0)+Math.max(dias,0)*1000+c.value/100;
+    if(c.tipo==="in") itens.push({chave:"cobrar:"+c.id,tipo:"cobrar",id:c.id,score,
+      rotulo:promessaVencida?"Promessa vencida":dias>0?"Cobrança atrasada":"Cobrança de hoje",
+      titulo:`Cobrar ${c.who} — ${BRL(c.value)}`,
+      detalhe:`${c.desc} • ${promessaVencida?"promessa de "+fmtD(c.promessa)+" venceu":dias>0?"venceu há "+dias+(dias===1?" dia":" dias"):"vence hoje"}${c.tentativas.length?" • cobrança preparada "+c.tentativas.length+"x":""}`,
+      proxima:"Aprovar abre a cobrança pronta no WhatsApp (manual, um a um) e registra tentativa/promessa."});
+    else itens.push({chave:"pagar:"+c.id,tipo:"pagar",id:c.id,score:score+50000,
+      rotulo:dias>0?"A pagar atrasada":"A pagar hoje",
+      titulo:`Pagar ${c.who} — ${BRL(c.value)}`,
+      detalhe:`${c.desc} • ${dias>0?"venceu há "+dias+(dias===1?" dia":" dias"):"vence hoje"} • ${c.cat}`,
+      proxima:"Aprovar abre a conta destacada: pagar no banco e dar baixa continua manual, com você."});
+  });
+  if(can("conciliacao")){
+    const pendentes=db.extrato.filter(e=>!e.conferido);
+    const sugestoes=computeSuggestions(pendentes);
+    pendentes.filter(e=>sugestoes.has(e.id)).forEach(e=>{
+      const par=sugestoes.get(e.id);
+      itens.push({chave:"conciliar:"+e.id,tipo:"conciliar",id:e.id,score:Math.abs(e.value)/100,
+        rotulo:"Conciliação",
+        titulo:`Conferir ${BRL(Math.abs(e.value))} do extrato`,
+        detalhe:`${e.desc} (${fmtD(e.date)}) ↔ conta de ${par.who} já baixada`,
+        proxima:"Aprovar mostra o par para você conferir com um ok — a conta já está baixada, nada é pago aqui."});
+    });
+  }
+  const visiveis=itens.filter(i=>!(db.adiados[i.chave]>hoje)).sort((a,b)=>b.score-a.score);
+  return {itens:visiveis,adiados:itens.length-visiveis.length,aguardando};
+}
+function cartaoDecisao(i){
+  return `<div class="fila-item">
+    <div class="titulo"><span class="tag fila">${i.rotulo}</span>${esc(i.titulo)}</div>
+    <div class="detalhe">${esc(i.detalhe)}</div>
+    <div class="fila-proxima">Próxima ação: ${esc(i.proxima)}</div>
+    <div class="fila-actions">
+      <button class="btn green" data-fila-aprovar="${i.chave}">Aprovar</button>
+      <button class="btn ghost" data-fila-editar="${i.chave}">Editar</button>
+      <button class="btn ghost" data-fila-ignorar="${i.chave}">Ignorar</button>
+    </div></div>`;
+}
+function filaDecisoesHtml(){
+  const {itens,adiados,aguardando}=filaDecisoes();
+  // essenciais primeiro sem esconder tipo nenhum: um cartão de cada tipo
+  // entra nos 5 principais (a conciliação não some atrás das cobranças)
+  const principais=[],vistos=new Set();
+  itens.forEach(i=>{ if(principais.length<5&&!vistos.has(i.tipo)){ principais.push(i); vistos.add(i.tipo); } });
+  // conciliação entra com 1 cartão nos principais: cobrar/pagar de hoje vem antes
+  itens.forEach(i=>{ if(principais.length<5&&!principais.includes(i)
+    &&!(i.tipo==="conciliar"&&principais.some(x=>x.tipo==="conciliar"))) principais.push(i); });
+  principais.sort((a,b)=>b.score-a.score);
+  const resto=itens.filter(i=>!principais.includes(i));
+  return `<div class="card fila-card">
+    <div class="fila-head"><b class="grow" style="flex:1">Decisões de hoje</b>
+      <span class="tag ${itens.length?"today":"ok"}">${itens.length?itens.length+" decisão(ões)":"tudo conferido ✓"}</span></div>
+    <div class="fila-atalhos">
+      <button class="btn small ghost" data-atalho="contas">Contas</button>
+      ${can("conciliacao")?`<button class="btn small ghost" data-atalho="conciliacao">Conciliação</button>`:""}
+      ${can("fluxo")?`<button class="btn small ghost" data-atalho="fluxo">Fluxo</button>`:""}
+      <button class="btn small" data-atalho="nova">+ Nova conta</button>
+    </div>
+    ${itens.length?principais.map(cartaoDecisao).join("")
+      :`<p style="color:var(--muted);font-size:14px;margin-top:9px;line-height:1.55">Nada esperando decisão agora. A fila monta sozinha com atrasadas, vencendo hoje e conciliação pendente — sem você caçar tela por tela.</p>`}
+    ${resto.length?`<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:650;color:var(--navy2)">ver detalhes (${resto.length} decisão(ões) a mais)</summary>${resto.map(cartaoDecisao).join("")}</details>`:""}
+    ${aguardando?`<p style="color:var(--muted);font-size:13.5px;margin-top:10px">${aguardando} aguardando promessa/resposta — não cobro de novo hoje.</p>`:""}
+    ${adiados?`<p style="color:var(--muted);font-size:13.5px;margin-top:6px">${adiados} ignorada(s) por hoje, lembro amanhã. <button class="linklike" data-fila-mostrar>Mostrar de novo</button></p>`:""}
+  </div>`;
+}
+function itemDecisao(chave){ return filaDecisoes().itens.find(i=>i.chave===chave); }
+function fecharFila(){ $("#filaOverlay").classList.remove("open"); }
+function abrirFila(html){ $("#filaSheet").innerHTML=html; $("#filaOverlay").classList.add("open"); }
+function irParaContaDestacada(c){
+  destaqueContaId=c.id;
+  goContas(c.paid?"baixadas":isLate(c)?"atrasadas":"abertas");
+  setTimeout(()=>document.getElementById("conta-"+c.id)?.scrollIntoView({block:"center"}),80);
+}
+function bindFila(root){
+  root.querySelectorAll("[data-atalho]").forEach(b=>b.onclick=()=>{
+    if(b.dataset.atalho==="nova") return openForm();
+    if(b.dataset.atalho==="contas") return goContas("abertas");
+    go(b.dataset.atalho);
+  });
+  root.querySelectorAll("[data-fila-ignorar]").forEach(b=>b.onclick=()=>{
+    db.adiados[b.dataset.filaIgnorar]=addDays(1); save(); render();
+    toast("Ignorado por hoje — o cartão volta amanhã.");
+  });
+  const mostrar=root.querySelector("[data-fila-mostrar]");
+  if(mostrar) mostrar.onclick=()=>{ db.adiados={}; save(); render(); };
+  root.querySelectorAll("[data-fila-editar]").forEach(b=>b.onclick=()=>{
+    const i=itemDecisao(b.dataset.filaEditar); if(!i) return render();
+    if(i.tipo==="conciliar"){
+      destaqueExtratoId=i.id; go("conciliacao");
+      setTimeout(()=>document.getElementById("extrato-"+i.id)?.scrollIntoView({block:"center"}),80);
+      return;
+    }
+    openEditForm(i.id);
+  });
+  root.querySelectorAll("[data-fila-aprovar]").forEach(b=>b.onclick=()=>{
+    const i=itemDecisao(b.dataset.filaAprovar); if(!i) return render();
+    if(i.tipo==="cobrar"){
+      const c=db.contas.find(x=>x.id===i.id);
+      abrirFila(`<h2>Cobrar ${esc(c.who)}</h2>
+        <p style="color:var(--muted);font-size:14px;margin:-8px 0 14px">${BRL(c.value)} • ${esc(c.desc)} • vencimento ${fmtD(c.due)}${c.tentativas.length?" • cobrança preparada "+c.tentativas.length+"x":""}</p>
+        <div class="field"><label>Mensagem pronta (pode editar)</label>
+          <textarea id="filaTexto">${esc(textoCobranca(c))}</textarea>
+          <div class="hint">Envio manual, um a um, no seu WhatsApp. Abrir registra a tentativa — não marca como enviado nem como recebido.</div></div>
+        <a id="filaWa" class="btn wa" style="display:flex;justify-content:center;padding:14px;margin-bottom:12px" target="_blank" rel="noopener" href="${waLink(c)}">Abrir WhatsApp (envio manual)</a>
+        <div class="field"><label>Cliente prometeu pagar em</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><input type="date" id="filaPromessa" min="${addDays(1)}" value="${addDays(3)}" style="flex:1;min-width:150px">
+          <button type="button" class="btn" id="filaSalvarPromessa">Salvar promessa</button></div>
+          <div class="hint">Com promessa salva, o cartão some até a data — e volta se vencer sem pagamento.</div></div>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="filaCancelar">Cancelar</button>
+          <button type="button" class="btn green" id="filaRecebi">Cliente pagou — abrir conta</button>
+        </div>`);
+      $("#filaTexto").oninput=e=>{ $("#filaWa").href=waLink(c,e.target.value); };
+      $("#filaWa").onclick=()=>{
+        if(!(c.tentativas||[]).includes(iso(today()))){ c.tentativas=[...(c.tentativas||[]),iso(today())]; save(); }
+        setTimeout(()=>{ fecharFila(); render();
+          toast("Tentativa registrada — aguardando resposta. Se não responder, o cartão volta amanhã."); },80);
+      };
+      $("#filaSalvarPromessa").onclick=()=>{
+        const data=$("#filaPromessa").value;
+        if(!data||diffDays(data)<=0) return toast("A promessa precisa ser uma data futura.");
+        c.promessa=data; save(); fecharFila(); render();
+        toast(`Promessa registrada para ${fmtD(data)}. Próxima ação: cobrar nessa data se não pagar.`);
+      };
+      $("#filaRecebi").onclick=()=>{ fecharFila(); irParaContaDestacada(c);
+        toast("Conta destacada: confira o recebimento e toque em Dar baixa — a baixa é manual, com você."); };
+      $("#filaCancelar").onclick=fecharFila;
+      return;
+    }
+    if(i.tipo==="pagar"){
+      const c=db.contas.find(x=>x.id===i.id);
+      abrirFila(`<h2>Pagar ${esc(c.who)}</h2>
+        <p style="color:var(--muted);font-size:14px;margin:-8px 0 14px;line-height:1.6">${BRL(c.value)} • ${esc(c.desc)} • vencimento ${fmtD(c.due)} • ${esc(c.cat)}<br>
+        O sistema não paga por você: pague no banco e depois dê baixa na conta destacada.</p>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="filaCancelar">Agora não</button>
+          <button type="button" class="btn green" id="filaAbrirConta">Abrir conta destacada</button>
+        </div>`);
+      $("#filaAbrirConta").onclick=()=>{ fecharFila(); irParaContaDestacada(c);
+        toast("Conta destacada: depois de pagar no banco, toque em Dar baixa."); };
+      $("#filaCancelar").onclick=fecharFila;
+      return;
+    }
+    if(i.tipo==="conciliar"){
+      const e=db.extrato.find(x=>x.id===i.id);
+      const par=computeSuggestions(db.extrato.filter(x=>!x.conferido)).get(i.id);
+      if(!e||!par) return render();
+      abrirFila(`<h2>Conferir com o extrato</h2>
+        <p style="color:var(--muted);font-size:14px;margin:-8px 0 14px;line-height:1.65">
+        Extrato: <b style="color:var(--ink)">${esc(e.desc)}</b> — ${BRL(Math.abs(e.value))} em ${fmtD(e.date)}<br>
+        Sistema: <b style="color:var(--ink)">${esc(par.who)}</b> — ${esc(par.desc)}, já baixada em ${fmtD(par.paid)}<br>
+        Conferir só liga os dois lados: nada é pago nem recebido aqui.</p>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="filaCancelar">Agora não</button>
+          <button type="button" class="btn green" id="filaConferir">✓ Conferir par</button>
+        </div>`);
+      $("#filaConferir").onclick=()=>{
+        e.conferido=true; e.contaId=par.id; save(); fecharFila(); render();
+        toast("Conferido. O par saiu dos pendentes. ✓");
+      };
+      $("#filaCancelar").onclick=fecharFila;
+    }
+  });
+}
+$("#filaOverlay").addEventListener("click",e=>{ if(e.target.id==="filaOverlay") fecharFila(); });
 
 function renderContas(){
   const cs=visibleContas();
@@ -951,7 +1181,7 @@ function renderConciliacao(){
 
   const cartaoExtrato=e=>{
     const s=sugestoes.get(e.id);
-    return `<div class="compact pend">
+    return `<div class="compact pend ${destaqueExtratoId===e.id?"destaque":""}" id="extrato-${e.id}">
       <div class="compact-line"><span class="v" style="color:${cor(e.value)}">${sinal(e.value)}${BRL(Math.abs(e.value))}</span>
         <span class="d">${fmtD(e.date)}</span>
         <span class="desc" title="${esc(e.desc)}">${esc(e.desc)}</span>
@@ -1644,10 +1874,31 @@ function renderEquipe(){
       (não é cadastro feito por você, e as contas apontam para esses responsáveis), então não há
       editar/excluir aqui. Na versão paga, o dono cadastra, edita permissões e remove usuários de verdade.</p>
       <button class="btn small ghost" id="btnReset" style="margin-top:13px">Restaurar dados de exemplo</button>
-    </div>`;
+    </div>
+    ${currentUser.role==="Dono"?`<div class="card memoria" style="margin-top:16px">
+      <b>Memória da empresa</b> <span class="tag neutral">só o dono/gerente edita</span>
+      <p style="color:var(--muted);font-size:14px;line-height:1.6;margin-top:7px">
+      É o que você escreve aqui, à vista — nada escondido. A cobrança pronta já usa a chave Pix e a
+      assinatura abaixo. No plano pago, a Analisar IA PRO lê esta memória para responder e preparar
+      textos; ela <b>não aprende sozinha</b> nem guarda nada além do que está escrito aqui.
+      Nesta demonstração, fica só neste aparelho.</p>
+      <label for="memPix">Chave Pix (entra na cobrança pronta)</label>
+      <input id="memPix" style="width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:#fbfdff" value="${esc(db.memoria.chavePix||"")}" placeholder="Ex.: financeiro@empresa.com.br">
+      <label for="memAssinatura">Assinatura das mensagens</label>
+      <input id="memAssinatura" style="width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:#fbfdff" value="${esc(db.memoria.assinatura||"")}" placeholder="Ex.: Equipe da empresa">
+      <label for="memObs">O que a empresa quer que o sistema saiba</label>
+      <textarea id="memObs" placeholder="Ex.: prazo padrão, regra de desconto, tom da cobrança…">${esc(db.memoria.observacoes||"")}</textarea>
+      <button class="btn green" id="btnSalvarMemoria" style="margin-top:14px">Salvar memória da empresa</button>
+    </div>`:""}`;
   $("#view-equipe").querySelectorAll("[data-vercomo]").forEach(b=>b.onclick=()=>{
     setUser(b.dataset.vercomo); toast(`Agora você está vendo como ${currentUser.name}.`);
   });
+  const btnMem=$("#btnSalvarMemoria");
+  if(btnMem) btnMem.onclick=()=>{
+    db.memoria={chavePix:$("#memPix").value.trim(),assinatura:$("#memAssinatura").value.trim(),
+      observacoes:$("#memObs").value.trim()};
+    save(); toast("Memória da empresa salva. A cobrança pronta já usa a chave Pix e a assinatura. ✓");
+  };
   $("#btnReset").onclick=()=>{
     if(confirm("Restaurar os dados de exemplo? As alterações desta demonstração serão apagadas.")){
       db=seed(); save(); renderNav(); render(); toast("Dados de exemplo restaurados.");

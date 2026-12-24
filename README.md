@@ -107,3 +107,11 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
   gerado pelo sistema; o Excel é CSV com `;` (botão nomeado "Excel (CSV)"). Item conferido
   entra no período pela **data do extrato** (a demonstração não guarda a data em que a
   pessoa tocou em Conferido) e "quem está devendo" é a foto de hoje, não do período.
+
+## Fase 1 de automações (v28) — fila "Decisões de hoje"
+- Fila única no topo do Início, montada por regra e sem duplicar as antigas listas de atrasadas/vencendo hoje: cobrança priorizada (promessa vencida, dias de atraso e valor), conta a pagar atrasada/hoje, cobrança vencendo hoje e conciliação com par sugerido. Cada cartão com **Aprovar / Editar / Ignorar** (ignorar lembra amanhã; 5 essenciais, resto em "ver detalhes").
+- **Aprovar nunca marca pago/recebido sozinho**: cobrança abre texto pronto editável (por idade da dívida, com chave Pix/assinatura da memória da empresa) para envio **manual, um a um** no WhatsApp, registrando **tentativa** e **promessa**; pagar/receber abre a conta **destacada** para a baixa manual que já existe; conciliação mostra o par e confere com um ok (a conta já estava baixada).
+- Próxima ação escrita em cada cartão; atalhos diretos (Contas, Conciliação, Fluxo, + Nova conta); funcionário só vê as contas dele na fila, sem conciliação.
+- **Memória da empresa** editável pelo dono/gerente em Equipe, transparente: chave Pix, assinatura e observações. A cobrança pronta já usa Pix/assinatura; no plano pago a Analisar IA PRO lê essa memória — não aprende sozinha nem guarda além do escrito.
+- Data local corrigida (antes UTC podia virar o dia). Preço R$ 229–329/mês e Analisar IA PRO completa (600 análises/mês no plano pago; na demonstração, modelo) preservados. Sem promessa de backup. Cache `gestao-pro-v28-fase1-decisoes`.
+- Teto da demonstração: dados só neste aparelho, IA de modelo que não lê os dados reais; fila e memória só rodam com o sistema aberto aqui.

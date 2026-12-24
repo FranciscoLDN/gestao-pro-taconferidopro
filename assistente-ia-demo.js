@@ -626,7 +626,7 @@
       'modelo no resultado.</p></div>' +
       '<p class="tcp-ia-intro">' + esc(cfg.intro) + "</p>" +
       '<p class="tcp-ia-planos">Neste plano o <strong>Analisar IA PRO</strong> já vem ' +
-      "<strong>incluído, completo</strong> — pergunta qualquer coisa, navega nas telas " +
+      "<strong>incluído, completo, 600 análises/mês</strong> — pergunta qualquer coisa, navega nas telas " +
       "e executa ações com a sua confirmação. Nesta demonstração, é um exemplo de modelo.</p>" +
       '<div class="tcp-ia-botoes">' +
       '<button type="button" class="tcp-ia-analisar" id="tcp-ia-analisar-pro" ' +
