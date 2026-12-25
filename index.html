@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gestão Pro — Tá ConferidoPro</title>
 <meta name="theme-color" content="#0b1f3a">
-<meta name="versao" content="gestao-pro-v29">
+<meta name="versao" content="gestao-pro-v30">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -2015,7 +2015,10 @@ $("#ofxFile").addEventListener("change",e=>{
   handleOfxFile(file);
 });
 
-/* ================= Analisar IA PRO de modelo (v29) =================
+/* ================= Analisar IA PRO de modelo (v30) =================
+   Auditoria 25/12: IA nunca abre sozinha (pop-up removido no assistente) e
+   a análise não repete os mesmos clientes — um alerta por grupo, nomes
+   uma vez só atrás de "ver detalhes".
    Correção da auditoria 2026-12-24: a IA de modelo NÃO usa mais texto fixo
    (antes citava valores vencidos que não batiam com a tela). Cada
    abertura/análise monta o snapshot dos dados de exemplo que
@@ -2060,10 +2063,24 @@ function snapshotIA(){
 }
 const iaPlural=(n,um,muitos)=>n+" "+(n===1?um:muitos);
 const iaDiasAtraso=c=>{const d=-diffDays(c.due);return "vencida há "+d+(d===1?" dia":" dias");};
+/* Alerta único por grupo (auditoria 25/12): essencial primeiro, a lista de
+   nomes aparece uma vez só, atrás de "ver detalhes" — nada de repetir os
+   mesmos clientes como contas vencidas e como clientes parados. */
+const iaListaContas=lista=>lista.map(c=>c.who+" — "+BRL(c.value)+" ("+iaDiasAtraso(c)+
+  (c.promessa&&diffDays(c.promessa)<=0?", promessa venceu em "+fmtD(c.promessa):"")+")").join("; ")+".";
+const iaAlertaParados=s=>s.parados.length?{
+  texto:iaPlural(s.parados.length,"cliente parado","clientes parados")+
+    " (conta vencida sem promessa futura) — cobrar um a um.",
+  detalhes:iaListaContas(s.parados)}
+  :"Nenhum cliente parado (vencido sem promessa futura) agora.";
+const iaAlertaAguardando=s=>({
+  texto:iaPlural(s.aguardando.length,"cliente aguardando","clientes aguardando")+
+    " promessa futura — não cobrar de novo antes da data.",
+  detalhes:s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+"."});
 function montarFocosIA(){
   const s=snapshotIA(), soma=s.soma;
   const maiorVencRec=[...s.vencRec].sort((a,b)=>b.value-a.value)[0];
-  const prioridade=s.vencRec[0]; /* promessa vencida, depois atraso/valor — fila */
+  const prioridade=s.parados[0]||s.vencRec[0]; /* parado primeiro (promessa vencida, atraso/valor — fila) */
   const maiorVencPag=s.vencPag[0];
   const maiorProxRec=[...s.prox7Rec].sort((a,b)=>b.value-a.value)[0];
   const maiorProxPag=[...s.prox7Pag].sort((a,b)=>b.value-a.value)[0];
@@ -2084,22 +2101,15 @@ function montarFocosIA(){
     s.hojePag.map(c=>c.who).join(", ")+")");
   if(s.saldoHoje!==null) resumoPartes.push("saldo em conta de "+BRL(s.saldoHoje)+
     "; se tudo que vence até "+fmtD(addDays(7))+" entrar e sair como previsto, fecha em "+BRL(s.saldo7));
+  /* Um alerta por grupo, sem repetir total nem nomes já ditos no resumo:
+     parados e aguardando são os dois lados das contas a receber vencidas. */
   const alertasResumo=[];
-  if(s.vencRec.length) alertasResumo.push(
-    iaPlural(s.vencRec.length,"conta a receber vencida","contas a receber vencidas")+
-    " somando "+BRL(soma(s.vencRec))+" — maior: "+maiorVencRec.who+", "+BRL(maiorVencRec.value)+
-    " ("+iaDiasAtraso(maiorVencRec)+").");
-  if(s.parados.length) alertasResumo.push(
-    iaPlural(s.parados.length,"cliente parado","clientes parados")+
-    " (vencido sem promessa futura): "+s.parados.map(c=>c.who+" — "+BRL(c.value)+
-    (c.promessa&&diffDays(c.promessa)<=0?", promessa venceu em "+fmtD(c.promessa):"")).join("; ")+".");
-  if(s.aguardando.length) alertasResumo.push("Aguardando promessa: "+
-    s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+
-    " (não cobrar de novo antes da data).");
-  if(s.vencPag.length) alertasResumo.push(
-    iaPlural(s.vencPag.length,"conta a pagar vencida","contas a pagar vencidas")+
-    " somando "+BRL(soma(s.vencPag))+" — maior: "+maiorVencPag.who+", "+BRL(maiorVencPag.value)+
-    " ("+iaDiasAtraso(maiorVencPag)+").");
+  if(s.parados.length) alertasResumo.push(iaAlertaParados(s));
+  if(s.aguardando.length) alertasResumo.push(iaAlertaAguardando(s));
+  if(s.vencPag.length) alertasResumo.push({
+    texto:iaPlural(s.vencPag.length,"conta a pagar vencida","contas a pagar vencidas")+
+      " — programar para não pagar juros.",
+    detalhes:iaListaContas(s.vencPag)});
   if(!alertasResumo.length) alertasResumo.push("Nada vencido agora nos dados de exemplo da tela.");
   const acoesResumo=[], efeitosResumo=[];
   if(prioridade){
@@ -2125,7 +2135,7 @@ function montarFocosIA(){
     efeitosResumo.push({tipo:"Tarefa",
       pendencia:maiorVencPag.who+" — "+BRL(maiorVencPag.value)+" a pagar ("+iaDiasAtraso(maiorVencPag)+")",
       de:"A programar",para:"Programada no modelo",
-      alerta:alertasResumo.findIndex(a=>a.includes("a pagar vencida")),abrir:"contas-pagar"});
+      alerta:alertasResumo.findIndex(a=>(typeof a==="string"?a:a.texto).includes("a pagar vencida")),abrir:"contas-pagar"});
   } else if(maiorProxPag){
     acoesResumo.push("Programar o próximo pagamento: "+maiorProxPag.who+" — "+
       BRL(maiorProxPag.value)+" em "+fmtD(maiorProxPag.due)+".");
@@ -2144,10 +2154,7 @@ function montarFocosIA(){
     resumo:"Foto da tela agora (seus clientes): "+BRL(soma(s.vencRec))+" vencidos a receber, "+
       BRL(soma(s.hojeRec))+" vencendo hoje e "+BRL(soma(s.prox7Rec))+
       " a vencer nos próximos 7 dias. Caixa da empresa não aparece no seu acesso.",
-    alertas:[s.parados.length
-      ? iaPlural(s.parados.length,"cliente parado","clientes parados")+": "+
-        s.parados.map(c=>c.who+" — "+BRL(c.value)).join("; ")+"."
-      : "Nenhum cliente seu parado agora."],
+    alertas:[iaAlertaParados(s)],
     acoes:acoesResumo.slice(0,1),efeitos:efeitosResumo.slice(0,1),
     lembretes:["Conferir as contas a receber abertas antes de fechar o dia."]
   }:{
@@ -2249,14 +2256,8 @@ function montarFocosIA(){
         ? "Nada vencido agora. Próximo a lembrar: "+alvoCobranca.who+" — "+BRL(alvoCobranca.value)+
           (diffDays(alvoCobranca.due)===0?", vence hoje.":", vence em "+fmtD(alvoCobranca.due)+".")
         : "Nenhuma conta a receber aberta agora nos dados de exemplo da tela.",
-    alertas:[
-      s.parados.length
-        ? iaPlural(s.parados.length,"cliente parado","clientes parados")+": "+
-          s.parados.map(c=>c.who+" — "+BRL(c.value)+" ("+iaDiasAtraso(c)+")").join("; ")+"."
-        : "Nenhum cliente parado (vencido sem promessa futura) agora.",
-      ...(s.aguardando.length?["Aguardando promessa: "+
-        s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+"."]:[])
-    ],
+    alertas:[iaAlertaParados(s),
+      ...(s.aguardando.length?[iaAlertaAguardando(s)]:[])],
     acoes:[alvoCobranca
       ? "Enviar a mensagem abaixo para "+alvoCobranca.who+" ("+BRL(alvoCobranca.value)+
         "), conferir e mandar um a um."
@@ -2286,17 +2287,15 @@ function responderPerguntaDadosIA(pergunta){
     return null;
   const s=snapshotIA(), soma=s.soma, linhas=[];
   if(/vencid|atrasad|parad|cliente|promessa|a receber/.test(t)){
+    /* Lista única: cada cliente aparece uma vez, marcado como parado ou
+       aguardando promessa — sem repetir a mesma lista em duas linhas. */
     linhas.push(s.vencRec.length
       ? "A receber vencidas: "+iaPlural(s.vencRec.length,"conta","contas")+" somando "+
-        BRL(soma(s.vencRec))+" — "+s.vencRec.map(c=>c.who+" "+BRL(c.value)+
-        " ("+iaDiasAtraso(c)+")").join("; ")+"."
+        BRL(soma(s.vencRec))+" ("+s.parados.length+" cliente(s) parado(s), "+
+        s.aguardando.length+" aguardando promessa) — "+s.vencRec.map(c=>c.who+" "+BRL(c.value)+
+        " ("+iaDiasAtraso(c)+(c.promessa&&diffDays(c.promessa)>0
+          ? ", aguardando promessa para "+fmtD(c.promessa) : ", parado")+")").join("; ")+"."
       : "Nenhuma conta a receber vencida agora.");
-    linhas.push(s.parados.length
-      ? "Clientes parados (vencidos sem promessa futura): "+
-        s.parados.map(c=>c.who+" — "+BRL(c.value)).join("; ")+"."
-      : "Nenhum cliente parado agora.");
-    if(s.aguardando.length) linhas.push("Aguardando promessa: "+
-      s.aguardando.map(c=>c.who+" — "+BRL(c.value)+" para "+fmtD(c.promessa)).join("; ")+".");
   }
   if(/a vencer|vence|semana|a receber/.test(t)){
     linhas.push("Vence hoje a receber: "+(s.hojeRec.length
