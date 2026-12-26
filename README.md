@@ -125,3 +125,6 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
 - Removido o pop-up de lembrete do primeiro acesso do dia (abria sozinho 600 ms após entrar, cobrindo a tela/botão) e o atalho de foto que abria a IA direto: a Analisar IA PRO de modelo só abre no clique do botão, nunca sozinha nem restaurada aberta.
 - Análise deduplicada: um alerta por grupo (clientes parados, aguardando promessa, contas a pagar vencidas), essencial primeiro e a lista de nomes uma vez só atrás de "ver detalhes" — os mesmos clientes não se repetem como contas vencidas e clientes parados. Pergunta livre idem: lista única, cada cliente marcado parado/aguardando.
 - IA de modelo continua lendo os dados de exemplo da tela (v29). Preço R$ 229–329/mês, Analisar IA PRO incluída (600 análises/mês no plano pago), gerente. Cache `gestao-pro-v30-ia-sem-abrir-sozinha`.
+
+## Correção auditoria 2026-12-26 (v31) — banner honesto
+- Banner da demonstração diz o que acontece de verdade: alterações salvas só neste aparelho, nada é enviado (antes só "só neste aparelho", sem dizer que salva). Sem mudança de função, preço R$ 229–329/mês e Analisar IA PRO (600 análises/mês no plano pago) preservados. Cache `gestao-pro-v31-banner-aparelho`.
