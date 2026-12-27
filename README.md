@@ -126,5 +126,11 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
 - Análise deduplicada: um alerta por grupo (clientes parados, aguardando promessa, contas a pagar vencidas), essencial primeiro e a lista de nomes uma vez só atrás de "ver detalhes" — os mesmos clientes não se repetem como contas vencidas e clientes parados. Pergunta livre idem: lista única, cada cliente marcado parado/aguardando.
 - IA de modelo continua lendo os dados de exemplo da tela (v29). Preço R$ 229–329/mês, Analisar IA PRO incluída (600 análises/mês no plano pago), gerente. Cache `gestao-pro-v30-ia-sem-abrir-sozinha`.
 
+## Correção auditoria 2026-12-27 (v32) — IA conta a mesma fila de hoje
+- Achado: fila Decisões de hoje com 9 itens (perfil limpo; 14 no perfil da auditoria com resíduos) e o modal da IA dizendo "0 alerta(s) agora", sem selo no botão. Causa: selo/modal contavam só lembretes criados pela pessoa, fonte paralela à fila.
+- Correção: selo do botão, "Agentes de acompanhamento" e o resumo da IA derivam da MESMA `filaDecisoes()` do Início (contagem = itens da fila, respeitando o acesso: funcionário só os dele). O modal lista as pendências reais atrás de "ver as N pendência(s) da fila"; o resumo abre citando a fila e o alerta principal lista item a item em "ver detalhes", sem repetir nomes (parados/a pagar já estão na fila); aguardando promessa e ignoradas por hoje são ditas à parte. Lembrete de hoje aparece como "+N lembrete(s)" ao lado, sem entrar na contagem da fila. Pergunta livre com "fila/decisões" responde da mesma fonte.
+- Bug achado no teste: conta criada pelo formulário nascia sem `tentativas` e derrubava a fila ao entrar nela (vencendo hoje/atrasada). Conta nova nasce completa e a fila tolera registro antigo sem o campo.
+- Banner honesto da v31 preservado ("alterações ficam salvas só neste aparelho"), preço R$ 229–329/mês e Analisar IA PRO (600 análises/mês no plano pago) sem mudança. Cache `gestao-pro-v32-ia-mesma-fila-hoje`.
+
 ## Correção auditoria 2026-12-26 (v31) — banner honesto
 - Banner da demonstração diz o que acontece de verdade: alterações salvas só neste aparelho, nada é enviado (antes só "só neste aparelho", sem dizer que salva). Sem mudança de função, preço R$ 229–329/mês e Analisar IA PRO (600 análises/mês no plano pago) preservados. Cache `gestao-pro-v31-banner-aparelho`.

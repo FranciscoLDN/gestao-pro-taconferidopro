@@ -143,3 +143,7 @@
   .fab{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
   body:has(.tcp-ia-botao) main.main{padding-bottom:calc(215px + env(safe-area-inset-bottom,0px))}
 }
+
+.tcp-ia-fila-nota{margin:0 0 .5rem;font-size:.85rem;color:#40536b;line-height:1.45}
+#tcp-ia-fila .tcp-ia-detalhes{margin:0 0 .75rem}
+#tcp-ia-fila .tcp-ia-detalhes ul{margin:.4rem 0 0;padding-left:1.1rem;line-height:1.5;font-size:.9rem}

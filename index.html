@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gestão Pro — Tá ConferidoPro</title>
 <meta name="theme-color" content="#0b1f3a">
-<meta name="versao" content="gestao-pro-v31">
+<meta name="versao" content="gestao-pro-v32">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -682,7 +682,7 @@ function filaDecisoes(){
     if(c.tipo==="in") itens.push({chave:"cobrar:"+c.id,tipo:"cobrar",id:c.id,score,
       rotulo:promessaVencida?"Promessa vencida":dias>0?"Cobrança atrasada":"Cobrança de hoje",
       titulo:`Cobrar ${c.who} — ${BRL(c.value)}`,
-      detalhe:`${c.desc} • ${promessaVencida?"promessa de "+fmtD(c.promessa)+" venceu":dias>0?"venceu há "+dias+(dias===1?" dia":" dias"):"vence hoje"}${c.tentativas.length?" • cobrança preparada "+c.tentativas.length+"x":""}`,
+      detalhe:`${c.desc} • ${promessaVencida?"promessa de "+fmtD(c.promessa)+" venceu":dias>0?"venceu há "+dias+(dias===1?" dia":" dias"):"vence hoje"}${(c.tentativas||[]).length?" • cobrança preparada "+c.tentativas.length+"x":""}`,
       proxima:"Aprovar abre a cobrança pronta no WhatsApp (manual, um a um) e registra tentativa/promessa."});
     else itens.push({chave:"pagar:"+c.id,tipo:"pagar",id:c.id,score:score+50000,
       rotulo:dias>0?"A pagar atrasada":"A pagar hoje",
@@ -777,7 +777,7 @@ function bindFila(root){
     if(i.tipo==="cobrar"){
       const c=db.contas.find(x=>x.id===i.id);
       abrirFila(`<h2>Cobrar ${esc(c.who)}</h2>
-        <p style="color:var(--muted);font-size:14px;margin:-8px 0 14px">${BRL(c.value)} • ${esc(c.desc)} • vencimento ${fmtD(c.due)}${c.tentativas.length?" • cobrança preparada "+c.tentativas.length+"x":""}</p>
+        <p style="color:var(--muted);font-size:14px;margin:-8px 0 14px">${BRL(c.value)} • ${esc(c.desc)} • vencimento ${fmtD(c.due)}${(c.tentativas||[]).length?" • cobrança preparada "+c.tentativas.length+"x":""}</p>
         <div class="field"><label>Mensagem pronta (pode editar)</label>
           <textarea id="filaTexto">${esc(textoCobranca(c))}</textarea>
           <div class="hint">Envio manual, um a um, no seu WhatsApp. Abrir registra a tentativa — não marca como enviado nem como recebido.</div></div>
@@ -2003,7 +2003,7 @@ $("#contaForm").onsubmit=e=>{
       :`Conta de ${BRL(value)} — ${dados.who} atualizada. ✓`);
     return;
   }
-  db.contas.push({id:Math.random().toString(36).slice(2,9),...dados,paid:null});
+  db.contas.push({id:Math.random().toString(36).slice(2,9),...dados,paid:null,tentativas:[],promessa:""});
   save(); $("#overlay").classList.remove("open"); e.target.reset();
   renderNav(); if(view!=="contas") go("contas"); else render();
   toast(`Conta ${formTipo==="in"?"a receber":"a pagar"} de ${BRL(value)} salva. ✓`);
@@ -2056,10 +2056,16 @@ function snapshotIA(){
   const pendExtrato=can("conciliacao")?db.extrato.filter(e=>!e.conferido):[];
   const confExtrato=can("conciliacao")?db.extrato.filter(e=>e.conferido):[];
   const comPar=pendExtrato.length?computeSuggestions(pendExtrato).size:0;
+  /* v32 (auditoria 27/12): selo, modal e resumo da IA derivam da MESMA
+     fila Decisões de hoje do Início — contagem da IA = itens da fila,
+     sem fonte paralela (antes o selo/modal contava só lembretes: fila 9
+     e "0 alerta(s)"). filaDecisoes já respeita o acesso (funcionário só
+     os dele, conciliação só quem pode). */
+  const fila=filaDecisoes();
   return {cs,abertas,soma,vencRec,vencPag,hojeRec,hojePag,prox7Rec,prox7Pag,
     parados,aguardando,funcionario,saldoHoje,entra7,sai7,
     saldo7:saldoHoje===null?null:saldoHoje+entra7-sai7,
-    pendExtrato,confExtrato,comPar};
+    pendExtrato,confExtrato,comPar,fila};
 }
 const iaPlural=(n,um,muitos)=>n+" "+(n===1?um:muitos);
 const iaDiasAtraso=c=>{const d=-diffDays(c.due);return "vencida há "+d+(d===1?" dia":" dias");};
@@ -2086,7 +2092,12 @@ function montarFocosIA(){
   const maiorProxPag=[...s.prox7Pag].sort((a,b)=>b.value-a.value)[0];
 
   /* ---- Resumo do dia ---- */
+  const filaItens=s.fila.itens;
   const resumoPartes=[];
+  resumoPartes.push(filaItens.length
+    ? iaPlural(filaItens.length,"decisão esperando","decisões esperando")+
+      " na fila Decisões de hoje do Início"
+    : "nenhuma decisão esperando na fila Decisões de hoje do Início");
   resumoPartes.push(s.vencRec.length
     ? iaPlural(s.vencRec.length,"conta a receber vencida","contas a receber vencidas")+
       " somando "+BRL(soma(s.vencRec))
@@ -2101,15 +2112,25 @@ function montarFocosIA(){
     s.hojePag.map(c=>c.who).join(", ")+")");
   if(s.saldoHoje!==null) resumoPartes.push("saldo em conta de "+BRL(s.saldoHoje)+
     "; se tudo que vence até "+fmtD(addDays(7))+" entrar e sair como previsto, fecha em "+BRL(s.saldo7));
-  /* Um alerta por grupo, sem repetir total nem nomes já ditos no resumo:
-     parados e aguardando são os dois lados das contas a receber vencidas. */
+  /* v32: o alerta principal É a fila Decisões de hoje, item a item atrás
+     de "ver detalhes" — mesma contagem do selo/modal/Início, nomes uma
+     vez só (parados e a pagar vencidas já estão dentro da fila).
+     Aguardando promessa e ignoradas por hoje ficam fora da fila e são
+     ditas à parte, para os totais de vencidas fecharem com a tela. */
   const alertasResumo=[];
-  if(s.parados.length) alertasResumo.push(iaAlertaParados(s));
+  const porTipo=t=>filaItens.filter(i=>i.tipo===t).length;
+  if(filaItens.length) alertasResumo.push({
+    texto:iaPlural(filaItens.length,"decisão","decisões")+
+      " na fila Decisões de hoje — mesma fila do Início ("+
+      [porTipo("cobrar")?iaPlural(porTipo("cobrar"),"cobrança","cobranças"):"",
+       porTipo("pagar")?porTipo("pagar")+" a pagar":"",
+       porTipo("conciliar")?iaPlural(porTipo("conciliar"),"conciliação","conciliações"):""]
+        .filter(Boolean).join(", ")+").",
+    detalhes:filaItens.map(i=>i.titulo+" — "+i.detalhe).join("; ")+"."});
   if(s.aguardando.length) alertasResumo.push(iaAlertaAguardando(s));
-  if(s.vencPag.length) alertasResumo.push({
-    texto:iaPlural(s.vencPag.length,"conta a pagar vencida","contas a pagar vencidas")+
-      " — programar para não pagar juros.",
-    detalhes:iaListaContas(s.vencPag)});
+  if(s.fila.adiados) alertasResumo.push(
+    iaPlural(s.fila.adiados,"decisão ignorada","decisões ignoradas")+
+    " por hoje na fila — volta amanhã.");
   if(!alertasResumo.length) alertasResumo.push("Nada vencido agora nos dados de exemplo da tela.");
   const acoesResumo=[], efeitosResumo=[];
   if(prioridade){
@@ -2119,7 +2140,7 @@ function montarFocosIA(){
       "), mensagem pronta um a um.");
     efeitosResumo.push({tipo:"Cliente",
       pendencia:prioridade.who+" — "+BRL(prioridade.value)+" a receber ("+iaDiasAtraso(prioridade)+")",
-      de:"A cobrar",para:"Cobrança preparada",alerta:0,abrir:"cobranca",
+      de:"A cobrar",para:"Cobrança preparada",abrir:"cobranca",
       mensagem:textoCobranca(prioridade)});
   } else if(maiorProxRec){
     acoesResumo.push("Confirmar o próximo recebimento: "+maiorProxRec.who+" — "+
@@ -2134,8 +2155,7 @@ function montarFocosIA(){
       BRL(maiorVencPag.value)+" ("+iaDiasAtraso(maiorVencPag)+") para não pagar juros.");
     efeitosResumo.push({tipo:"Tarefa",
       pendencia:maiorVencPag.who+" — "+BRL(maiorVencPag.value)+" a pagar ("+iaDiasAtraso(maiorVencPag)+")",
-      de:"A programar",para:"Programada no modelo",
-      alerta:alertasResumo.findIndex(a=>(typeof a==="string"?a:a.texto).includes("a pagar vencida")),abrir:"contas-pagar"});
+      de:"A programar",para:"Programada no modelo",abrir:"contas-pagar"});
   } else if(maiorProxPag){
     acoesResumo.push("Programar o próximo pagamento: "+maiorProxPag.who+" — "+
       BRL(maiorProxPag.value)+" em "+fmtD(maiorProxPag.due)+".");
@@ -2283,9 +2303,14 @@ function montarFocosIA(){
 /* Pergunta livre sobre os dados da tela: responde do mesmo snapshot. */
 function responderPerguntaDadosIA(pergunta){
   const t=String(pergunta||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-  if(!/vencid|atrasad|a vencer|vence|semana|parad|cliente|a receber|a pagar|caixa|saldo|concilia|extrato|promessa/.test(t))
+  if(!/vencid|atrasad|a vencer|vence|semana|parad|cliente|a receber|a pagar|caixa|saldo|concilia|extrato|promessa|fila|decis/.test(t))
     return null;
   const s=snapshotIA(), soma=s.soma, linhas=[];
+  if(/fila|decis/.test(t))
+    linhas.push(s.fila.itens.length
+      ? "Fila Decisões de hoje: "+iaPlural(s.fila.itens.length,"decisão","decisões")+
+        " — "+s.fila.itens.map(i=>i.titulo).join("; ")+"."
+      : "Fila Decisões de hoje vazia agora — nada esperando decisão.");
   if(/vencid|atrasad|parad|cliente|promessa|a receber/.test(t)){
     /* Lista única: cada cliente aparece uma vez, marcado como parado ou
        aguardando promessa — sem repetir a mesma lista em duas linhas. */
@@ -2351,7 +2376,14 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http"))
     abertura/análise (montarFocosIA); focos iniciais só para os rótulos. */
  focos: montarFocosIA(),
  focosDinamicos: montarFocosIA,
- respostaDados: responderPerguntaDadosIA
+ respostaDados: responderPerguntaDadosIA,
+ /* v32: selo do botão e "Agentes" contam a fila Decisões de hoje
+    (mesma fonte do Início e do resumo), não só lembretes. */
+ alertasHoje: function(){
+   const f=filaDecisoes();
+   return {total:f.itens.length,
+     itens:f.itens.map(i=>i.titulo+" — "+i.detalhe)};
+ }
 };</script>
 <script src="assistente-ia-demo.js"></script>
 </body>
