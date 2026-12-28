@@ -134,3 +134,8 @@ Publicado em https://gestao-pro-taconferidopro.vercel.app (repositório
 
 ## Correção auditoria 2026-12-26 (v31) — banner honesto
 - Banner da demonstração diz o que acontece de verdade: alterações salvas só neste aparelho, nada é enviado (antes só "só neste aparelho", sem dizer que salva). Sem mudança de função, preço R$ 229–329/mês e Analisar IA PRO (600 análises/mês no plano pago) preservados. Cache `gestao-pro-v31-banner-aparelho`.
+
+## Correção 2026-12-28 (v33) — botão IA compacto, some com modal aberto
+- Botão flutuante só "IA" (ícone + IA + selo), padrão ContemplaPro ativo, em todos os tamanhos; título do painel continua Analisar IA PRO e o selo segue contando a mesma fila Hoje.
+- Com qualquer modal/form/sheet aberto (`.overlay.open`, painel/popup da IA, `dialog[open]`, `[aria-modal]` visível — MutationObserver), o botão recua (invisível, sem clique) e reaparece ao fechar; nunca cobre botões/texto.
+- Cache `gestao-pro-v33-botao-ia-compacto`. Local, sem publicar; validação no aparelho pendente.
